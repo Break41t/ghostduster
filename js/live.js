@@ -56,14 +56,15 @@ async function refresh(){
   const now = new Date();
   if (session){
     const user = session.user;
+    const gname = (user.user_metadata && (user.user_metadata.full_name || user.user_metadata.name)) || "";
     const staff = must(await sb.from("staff").select("role").eq("user_id", user.id).maybeSingle());
     if (staff && staff.role === "cleaner"){
       // Cleaners only get their own jobs (and those customers); the database enforces it.
-      cache.session = {role: "cleaner", staffRole: "cleaner", email: user.email, userId: user.id};
+      cache.session = {role: "cleaner", staffRole: "cleaner", email: user.email, userId: user.id, name: gname};
       const [c, b] = await Promise.all([sb.from("customers").select("*"), sb.from("bookings").select("*").gte("start_at", GD.addDays(now, -30).toISOString()).order("start_at")]);
       cache.customers = must(c).map(mapCustomer); cache.bookings = must(b).map(mapBooking);
     } else if (staff){
-      cache.session = {role: "owner", staffRole: staff.role, email: user.email, userId: user.id};
+      cache.session = {role: "owner", staffRole: staff.role, email: user.email, userId: user.id, name: gname};
       const from = GD.addDays(now, -120).toISOString(), to = GD.addDays(now, 240).toISOString();
       const [c, b, bu, m, ms, to_, tm] = await Promise.all([
         sb.from("customers").select("*").order("name"),

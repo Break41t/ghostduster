@@ -585,7 +585,7 @@ GD.viewAs = (function(){
     const t = Object.assign({}, v);
     t.session = t.kind === "visitor" ? null
       : t.kind === "customer" ? {role: "customer", email: t.email || "", userId: t.userId || null, customerId: t.id, name: t.label}
-      : {role: t.kind === "cleaner" ? "cleaner" : "owner", staffRole: t.kind, email: t.email || "", userId: t.id};
+      : {role: t.kind === "cleaner" ? "cleaner" : "owner", staffRole: t.kind, email: t.email || "", userId: t.id, name: t.name || ""};
     t.from = location.pathname.split("/").pop() + location.hash;
     return Promise.resolve(GD.api.logViewAs ? GD.api.logViewAs(t.kind, t.id || null, t.label).catch(() => {}) : null).then(() => {
       write(t); on = null; location.href = pageFor(t);
