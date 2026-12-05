@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghost Duster · Home &amp; Business Cleaning</title>
+<meta name="description" content="Ghost Duster home and business cleaning. Upfront prices by square foot, real before and after photos, client reviews, and online booking.">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="img/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<meta name="theme-color" content="#6A2BD9">
+<link rel="stylesheet" href="css/site.css">
+<style>
+  .hero{background:#0b0910;color:#fff;padding:40px 0 44px}
+  .hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px;align-items:center}
+  .hero picture img{width:100%;height:auto;border-radius:16px}
+  .hero h1{font-size:clamp(30px,4.6vw,46px);line-height:1.1;margin:0 0 12px;max-width:17ch;color:#fff}
+  .hero p{color:#cfcbe6;font-size:18px;margin:0 0 24px;max-width:54ch}
+  .hero .ctas{display:flex;flex-wrap:wrap;gap:10px}
+  .hero .btn:not(.primary){background:transparent;color:#fff;border-color:#4b4470}
+  .hero .btn.primary{background:#8b5cf6;border-color:#8b5cf6}
+  .trust{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:22px;color:#cfcbe6;font-size:14px}
+  @media (max-width:760px){.hero .wrap{grid-template-columns:1fr}.hero picture{order:-1}}
+  section.block{padding:40px 0}
+  section.block h2{font-size:clamp(24px,3.5vw,32px);margin:0 0 6px}
+  .lead{color:var(--muted);margin:0 0 20px;max-width:62ch}
+
+  .est{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .est .ask{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:16px}
+  .est .ask label{font-weight:600;font-size:17px}
+  .est .ask input{width:170px}
+  .svc{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+  .svc .card{padding:18px;display:flex;flex-direction:column;gap:6px}
+  .svc h3{margin:0;font-size:18px}
+  .svc .price{font-weight:700;color:var(--brand);font-size:22px;margin:0}
+  .svc .rate{color:var(--muted);font-size:13px;margin:0}
+  .svc ul{margin:4px 0 10px;padding-left:18px;color:var(--muted);font-size:14px;flex:1}
+  .svc p.d{margin:0 0 10px;color:var(--muted);font-size:14px;flex:1}
+
+  .plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;padding-top:10px}
+  .plan{padding:22px;display:flex;flex-direction:column;gap:8px;position:relative}
+  .plan.best{border:2px solid var(--brand)}
+  .plan .flag{position:absolute;top:-12px;left:20px;background:var(--brand);color:#fff;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px}
+  .plan h3{margin:0;font-size:20px}
+  .plan .big{font-size:26px;font-weight:700}
+  .plan .big small{font-size:14px;font-weight:400;color:var(--muted)}
+  .plan ul{margin:0;padding-left:18px;font-size:14px;color:var(--muted);flex:1}
+  .perks{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:18px}
+  .perks .card{padding:16px}
+  .perks h3{margin:0 0 4px;font-size:16px}
+  .perks p{margin:0;font-size:14px;color:var(--muted)}
+
+  .cat-blurb{color:var(--muted);font-size:14px;margin:6px 0 16px;min-height:21px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}
+  @media (max-width:360px){.grid{grid-template-columns:1fr}}
+  .gcard{overflow:hidden;display:flex;flex-direction:column}
+  .gcard .cap{padding:12px 14px;display:flex;gap:10px;align-items:flex-start}
+  .gcard .cap .txt{flex:1;min-width:0}
+  .gcard .cap b{display:block;font-size:15px}
+  .gcard .cap span{color:var(--muted);font-size:13px}
+  .cmp{position:relative;aspect-ratio:4/3;background:#ddd;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:pan-y;--pos:50%}
+  .cmp.has-before{cursor:ew-resize}
+  .cmp img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;-webkit-user-drag:none}
+  .cmp img.before{clip-path:inset(0 calc(100% - var(--pos)) 0 0)}
+  .cmp .lbl{position:absolute;top:10px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;background:rgba(20,16,40,.7);color:#fff;padding:3px 8px;border-radius:6px;pointer-events:none}
+  .cmp .lbl.b{left:10px} .cmp .lbl.a{right:10px}
+  .cmp .bar{position:absolute;top:0;bottom:0;left:var(--pos);width:3px;margin-left:-1.5px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.15);pointer-events:none}
+  .cmp .knob{position:absolute;top:50%;left:var(--pos);width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;color:var(--brand);font-size:18px;font-weight:700;cursor:ew-resize}
+  .cmp .hintline{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);font-size:12px;background:rgba(20,16,40,.65);color:#fff;padding:3px 10px;border-radius:999px;pointer-events:none;white-space:nowrap;transition:opacity .3s}
+  .cmp.touched .hintline{opacity:0}
+  dialog.lb{width:min(1000px,96vw);max-height:94vh}
+  dialog.lb::backdrop{background:rgba(20,16,40,.8)}
+  dialog.lb .cmp{aspect-ratio:auto;height:min(70vh,72vw)}
+  dialog.lb .cmp img{object-fit:contain;background:#121019}
+  dialog.lb .foot{align-items:center;justify-content:flex-start;flex-wrap:nowrap}
+  dialog.lb .foot .txt{flex:1;min-width:0}
+  dialog.lb .foot b{display:block}
+  dialog.lb .foot span{color:var(--muted);font-size:13px}
+
+  .reviews{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+  .rev{padding:18px;margin:0;display:flex;flex-direction:column;gap:10px}
+  .rev .stars{color:#f2a900;letter-spacing:2px;font-size:17px}
+  .rev blockquote{margin:0;font-size:15px;flex:1}
+  .rev .who{font-size:14px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .rev .who b{color:var(--ink)}
+
+  .cta-box{background:var(--ink);color:#fff;border-radius:20px;padding:32px;display:grid;grid-template-columns:1.3fr 1fr;gap:24px;align-items:center}
+  .cta-box h2{color:#fff}
+  .cta-box p{color:#cfcbe6;margin:0}
+  .cta-box ol{color:#cfcbe6;margin:12px 0 0;padding-left:20px}
+  .cta-box .acts{display:flex;flex-direction:column;gap:10px}
+  .cta-box .btn{width:100%;white-space:normal}
+  .cta-box .btn:not(.primary){background:transparent;color:#fff;border-color:#4b4470}
+  .cta-box .fine{color:#cfcbe6}
+  @media (max-width:760px){.cta-box{grid-template-columns:1fr;padding:24px}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="index.html"><img class="logo-img" src="img/logo-header.svg" alt="Ghost Duster" width="173" height="36"></a>
+    <nav class="links" aria-label="Sections">
+      <a href="#prices">Prices</a>
+      <a href="#plans">Plans</a>
+      <a href="#gallery">Before &amp; after</a>
+      <a href="#reviews">Reviews</a>
+    </nav>
+    <div class="right">
+      <a class="btn small hide-xs" href="account.html">Sign in</a>
+      <a class="btn primary small" href="book.html">Book a clean</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap">
+      <div>
+      <h1 id="tagline"></h1>
+      <p>Homes, rentals and businesses in <span data-biz="serviceArea"></span>. Upfront prices by square foot, real before and after photos, and online booking in about a minute.</p>
+      <div class="ctas">
+        <a class="btn primary" href="book.html">Book a clean</a>
+        <a class="btn" href="#prices">See prices</a>
+      </div>
+      <div class="trust">
+        <span>✔ Every photo is from our own jobs, shared with permission</span>
+        <span>✔ Upfront pricing by square foot</span>
+        <span>✔ Steam sanitizing available</span>
+      </div>
+      </div>
+      <picture>
+        <source type="image/webp" srcset="img/logo-600.webp 600w, img/logo-1200.webp 1200w" sizes="(max-width:760px) 100vw, 600px">
+        <img src="img/logo-1200.jpg" srcset="img/logo-600.jpg 600w, img/logo-1200.jpg 1200w" sizes="(max-width:760px) 100vw, 600px" width="1200" height="800" alt="Ghost Duster neon logo: two white gloved hands sprinkling gold sparkles over the purple words Ghost Duster" fetchpriority="high">
+      </picture>
+    </div>
+  </section>
+
+  <section class="block" id="prices" aria-labelledby="pH">
+    <div class="wrap">
+      <h2 id="pH">Prices</h2>
+      <p class="lead">Priced by the size of your home. Type your square feet to see your exact price.</p>
+      <div class="est">
+        <div class="ask">
+          <label for="sqft">Your home is</label>
+          <input type="number" id="sqft" min="1" max="100000" step="any" placeholder="e.g. 1200" inputmode="numeric">
+          <span class="muted">sq ft</span>
+        </div>
+        <div class="svc" id="svcCards" aria-live="polite"></div>
+        <p class="fine" id="pricingFine" style="margin:14px 0 0"></p>
+      </div>
+      <div class="svc" style="margin-top:14px">
+        <div class="card">
+          <h3>Airbnb &amp; rental turnovers</h3>
+          <p class="d">A general clean between guests, with a deep clean before a new listing or every few months. The Clean 3 bundle fits busy hosts.</p>
+          <a class="btn small" href="book.html?plan=clean3">Book a Clean 3 bundle</a>
+        </div>
+        <div class="card">
+          <h3>Corporate &amp; commercial</h3>
+          <p class="d">Offices and buildings of any size. Add <b>steam sanitizing</b>: we steam blinds and high-touch surfaces instead of only dusting them.</p>
+          <a class="btn small" href="#quote">Get a custom quote</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="plans" aria-labelledby="plH">
+    <div class="wrap">
+      <h2 id="plH">Save with a plan</h2>
+      <p class="lead" id="planLead"></p>
+      <div class="plans" id="planCards"></div>
+      <div class="perks" id="perks"></div>
+    </div>
+  </section>
+
+  <section class="block" id="gallery" aria-labelledby="galH">
+    <div class="wrap">
+      <h2 id="galH">Before &amp; after</h2>
+      <p class="lead">Drag the slider on any photo to compare. Pick a type of clean to narrow it down.</p>
+      <div class="chips" id="chips" role="toolbar" aria-label="Filter by type of clean"></div>
+      <div class="cat-blurb" id="catBlurb" aria-live="polite"></div>
+      <div class="grid" id="grid"></div>
+    </div>
+  </section>
+
+  <section class="block" id="reviews" aria-labelledby="revH">
+    <div class="wrap">
+      <h2 id="revH">What clients say</h2>
+      <p class="lead">Real reviews from real Ghost Duster clients.</p>
+      <div class="reviews" id="revList"></div>
+    </div>
+  </section>
+
+  <section class="block" id="quote" aria-labelledby="qH">
+    <div class="wrap">
+      <div class="cta-box">
+        <div>
+          <h2 id="qH">Big home, business, or not sure? Get a free video quote</h2>
+          <p>No in-home visit needed.</p>
+          <ol>
+            <li>Walk through your space with your phone camera (1 to 3 minutes).</li>
+            <li>Text or email us the video with your square feet.</li>
+            <li>We send back a personal video quote pointing out exactly what we'll clean.</li>
+          </ol>
+        </div>
+        <div class="acts" id="contactActs"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site">
+  <div class="wrap">© <span id="yr"></span> <span data-biz="name">Ghost Duster</span> · <span data-biz="serviceArea"></span> · <a href="account.html">My account</a> · <a href="admin.html">Owner login</a></div>
+</footer>
+
+<dialog class="lb" id="lb" aria-label="Before and after photo">
+  <div id="lbStage"></div>
+  <div class="foot">
+    <button class="btn small" id="lbPrev" aria-label="Previous photo">‹</button>
+    <div class="txt"><b id="lbTitle"></b><span id="lbDetails"></span></div>
+    <button class="btn small" id="lbNext" aria-label="Next photo">›</button>
+    <button class="btn small" id="lbClose">Close</button>
+  </div>
+</dialog>
+
+<script src="config.js"></script>
+<script src="content.js"></script>
+<script src="js/core.js"></script>
+<script>
+(function(){
+"use strict";
+const C = window.GD_CONTENT, CFG = window.GD_CONFIG, GD = window.GD;
+if (!C || !CFG || !GD || !GD.quote){
+  document.body.insertAdjacentHTML("afterbegin",
+    '<div style="background:#fde8e8;color:#8a1c1c;padding:16px;font:15px system-ui">A settings file (content.js or config.js) could not be loaded or has a typo. Check for a missing quote or comma near the last change.</div>');
+  return;
+}
+const {$, el, money} = GD;
+const biz = Object.assign({name: "Ghost Duster", tagline: "", serviceArea: "", phone: "", email: ""}, C.business || {});
+const P = CFG.pricing;
+const cats = Array.isArray(C.categories) ? C.categories : [];
+const catById = Object.fromEntries(cats.map(c => [c.id, c]));
+const gallery = (Array.isArray(C.gallery) ? C.gallery : []).filter(g => g && catById[g.category]);
+const reviews = Array.isArray(C.testimonials) ? C.testimonials : [];
+const digits = s => String(s || "").replace(/[^\d+]/g, "");
+
+document.querySelectorAll("[data-biz]").forEach(n => { n.textContent = biz[n.dataset.biz] || ""; });
+$("tagline").textContent = biz.tagline || "Home and business cleaning.";
+$("yr").textContent = new Date().getFullYear();
+
+/* ---------- prices ---------- */
+const EXAMPLE_SQFT = 1000;
+const bookUrl = params => "book.html?" + new URLSearchParams(params).toString();
+const typedSqft = () => { const raw = $("sqft").value.trim(); const n = Number(raw); return {raw, n, ok: raw !== "" && n > 0 && isFinite(n)}; };
+function renderPrices(){
+  const t = typedSqft();
+  const box = $("svcCards"); box.textContent = "";
+  if (t.ok && t.n > P.customQuoteOver){
+    box.append(el("div", {class: "note"}, `Homes over ${P.customQuoteOver.toLocaleString()} sq ft get a custom quote so we can price them fairly. `,
+      el("a", {href: "#quote", text: "Send us a quick video"}), " and we'll reply with your price."));
+    renderPlans(); return;
+  }
+  if (t.raw !== "" && !t.ok) box.append(el("div", {class: "note", style: "grid-column:1/-1", text: "Please enter your square feet as a number, like 1200."}));
+  const sq = t.ok ? t.n : EXAMPLE_SQFT;
+  for (const s of CFG.services){
+    const b = GD.basePrice(sq, s.id);
+    const rateText = s.multiplier ? `Deep clean + ${Math.round((P[s.multiplier] - 1) * 100)}%` : `${money(P[s.rate])} per 1,000 sq ft`;
+    box.append(el("div", {class: "card"},
+      el("h3", {text: s.label}),
+      el("p", {class: "price"}, money(b.price), el("span", {class: "fine", style: "font-weight:400", text: ` for ${sq.toLocaleString()} sq ft`})),
+      el("p", {class: "rate", text: rateText}),
+      el("ul", {}, s.includes.map(i => el("li", {text: i}))),
+      el("a", {class: "btn primary small", href: bookUrl(t.ok ? {service: s.id, sqft: t.n} : {service: s.id})}, `Book ${s.label.toLowerCase()}`)));
+  }
+  renderPlans();
+}
+$("pricingFine").textContent = `${money(P.minimum)} minimum. Homes over ${P.largeHomeOver.toLocaleString()} sq ft add ${money(P.largeHomeFee)}. Over ${P.customQuoteOver.toLocaleString()} sq ft and commercial spaces get a custom quote. Add-ons like inside the oven or fridge are picked when you book.`;
+$("sqft").addEventListener("input", renderPrices);
+
+/* ---------- plans ---------- */
+const ordinal = n => n + ({1: "st", 2: "nd", 3: "rd"}[n % 10 > 3 || Math.floor(n % 100 / 10) === 1 ? 0 : n % 10] || "th");
+function renderPlans(){
+  const t = typedSqft();
+  const use = t.ok && t.n <= P.customQuoteOver;
+  const sq = use ? t.n : EXAMPLE_SQFT;
+  const qp = use ? {sqft: t.n} : {};
+  const c3 = CFG.plans.clean3, club = CFG.plans.ghostClub;
+  const once = GD.quote({sqft: sq, service: "general", plan: "once"});
+  const bundle = GD.quote({sqft: sq, plan: "clean3"});
+  $("planLead").textContent = `Prices shown for a ${sq.toLocaleString()} sq ft general clean.`;
+  const box = $("planCards"); box.textContent = "";
+  box.append(el("div", {class: "card plan"},
+    el("h3", {text: "One-time clean"}),
+    el("div", {class: "big"}, money(once.perClean), el("small", {text: " per clean"})),
+    el("ul", {}, el("li", {text: "No commitment"}), el("li", {text: "Pay when you book"}), el("li", {text: "Choose general, deep or move-out"})),
+    el("a", {class: "btn", href: bookUrl(Object.assign({plan: "once"}, qp))}, "Book one clean")));
+  box.append(el("div", {class: "card plan"},
+    el("h3", {text: c3.label}),
+    el("div", {class: "big"}, money(bundle.dueToday), el("small", {text: ` for ${c3.cleans} cleans`})),
+    el("ul", {},
+      el("li", {text: `Your ${ordinal(c3.cleans)} clean is ${Math.round(c3.thirdCleanDiscount * 100)}% off (save ${money(bundle.savings)})`}),
+      el("li", {text: `Any schedule, all within ${c3.withinDays} days`}),
+      el("li", {text: "Great for Airbnb hosts and getting caught up"})),
+    el("a", {class: "btn", href: bookUrl(Object.assign({plan: "clean3"}, qp))}, "Get Clean 3")));
+  const freqs = club.frequencies.map(f => ({f, q: GD.quote({sqft: sq, plan: "club", freq: f.id})}));
+  box.append(el("div", {class: "card plan best"},
+    el("span", {class: "flag", text: "Best value"}),
+    el("h3", {text: club.label + " membership"}),
+    el("div", {class: "big"}, "From " + money(freqs[0].q.perClean), el("small", {text: " per clean"})),
+    el("ul", {},
+      freqs.map(({f, q}) => el("li", {}, el("b", {text: f.label}), `: ${Math.round(f.discount * 100)}% off, ${money(q.perClean)}`)),
+      club.perks.map(p => el("li", {text: p}))),
+    el("a", {class: "btn primary", href: bookUrl(Object.assign({plan: "club"}, qp))}, "Join Ghost Club"),
+    el("p", {class: "fine", style: "margin:0", text: `Card saved and charged after each clean. ${club.minimumMonths}-month minimum. Skip up to ${club.skipsPerYear} times a year with ${club.skipNoticeHours} hours notice.`})));
+}
+(function renderPerks(){
+  const R = CFG.rewards, RF = CFG.raffle;
+  const pct = Math.round(R.creditDollars / R.pointsForCredit * R.pointsPerDollar * 100);
+  const hol = RF.holidays.length > 1 ? RF.holidays.slice(0, -1).join(", ") + " and " + RF.holidays[RF.holidays.length - 1] : RF.holidays.join("");
+  $("perks").append(
+    el("div", {class: "card"}, el("h3", {text: "🎁 Rewards"}), el("p", {text: `Earn ${R.pointsPerDollar} point per $1. Every ${R.pointsForCredit} points is a ${money(R.creditDollars)} credit (${pct}% back).`})),
+    el("div", {class: "card"}, el("h3", {text: "🤝 Refer a friend"}), el("p", {text: `You both get ${money(R.referralCredit)} off after their first clean.`})),
+    el("div", {class: "card"}, el("h3", {text: "🎟️ Yearly holiday raffle"}), el("p", {text: `Every clean is a raffle entry (members get ${RF.memberEntriesPerClean}). Each ${RF.drawMonth} we pick one winner per home size (${RF.tiers.map(t => t.label).join(", ")}) for free general cleans at ${hol}.`})));
+})();
+
+/* ---------- gallery ---------- */
+function placeholder(kind, label, note){
+  const before = kind === "before";
+  const bg = before ? "#b9b2a6" : "#ece8fb", fg = before ? "#5b5448" : "#4a33b0";
+  let specks = "";
+  if (before){ for (let i = 0; i < 60; i++){ const x = (i * 97) % 800, y = (i * 53 + i * i) % 600; specks += `<circle cx="${x}" cy="${y}" r="${2 + (i % 4)}" fill="#8f877a" opacity=".5"/>`; } }
+  else specks = `<text x="640" y="140" font-size="70" fill="#a993ff">✦</text><text x="120" y="480" font-size="44" fill="#a993ff">✦</text>`;
+  const esc = s => String(s).replace(/[&<>"]/g, ch => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[ch]));
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><rect width="800" height="600" fill="${bg}"/>${specks}
+    <text x="400" y="285" text-anchor="middle" font-family="system-ui,sans-serif" font-size="44" font-weight="700" fill="${fg}">${before ? "BEFORE" : "AFTER"} photo</text>
+    <text x="400" y="335" text-anchor="middle" font-family="system-ui,sans-serif" font-size="24" fill="${fg}">${esc(label)}</text>
+    ${note ? `<text x="400" y="375" text-anchor="middle" font-family="system-ui,sans-serif" font-size="20" fill="#b4570b">${esc(note)}</text>` : ""}</svg>`;
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+function img(kind, src, item){
+  const label = catById[item.category].label;
+  const i = el("img", {class: kind, alt: `${kind === "before" ? "Before" : "After"}: ${item.title || label}`, loading: "lazy", decoding: "async",
+    src: src || placeholder(kind, label)});
+  if (src) i.addEventListener("error", () => { i.src = placeholder(kind, label, "File not found: " + src); }, {once: true});
+  return i;
+}
+function compare(item, big){
+  const hasBefore = !!item.before || !item.after;
+  const box = el("div", {class: "cmp" + (hasBefore ? " has-before" : "")});
+  box.append(img("after", item.after, item));
+  if (!hasBefore){ box.append(el("span", {class: "lbl a", text: "After"})); return box; }
+  box.append(img("before", item.before, item));
+  box.append(el("span", {class: "lbl b", text: "Before"}), el("span", {class: "lbl a", text: "After"}), el("div", {class: "bar"}));
+  const knob = el("div", {class: "knob", role: "slider", tabindex: "0", "aria-label": "Before and after divider", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "50", "aria-valuetext": "50% before"}, "⇔");
+  box.append(knob);
+  if (!big) box.append(el("span", {class: "hintline", text: "⇔ Drag to compare"}));
+  let pos = 50;
+  const set = p => {
+    pos = Math.max(0, Math.min(100, p));
+    box.style.setProperty("--pos", pos + "%");
+    knob.setAttribute("aria-valuenow", Math.round(pos));
+    knob.setAttribute("aria-valuetext", Math.round(pos) + "% before");
+    box.classList.add("touched");
+  };
+  const fromEvent = e => { const r = box.getBoundingClientRect(); return r.width ? (e.clientX - r.left) / r.width * 100 : pos; };
+  let dragging = false;
+  box.addEventListener("pointerdown", e => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    dragging = true; set(fromEvent(e));
+    try { box.setPointerCapture(e.pointerId); } catch(_){}
+  });
+  box.addEventListener("pointermove", e => { if (dragging) set(fromEvent(e)); });
+  const stop = () => { dragging = false; };
+  box.addEventListener("pointerup", stop); box.addEventListener("pointercancel", stop); box.addEventListener("lostpointercapture", stop);
+  knob.addEventListener("keydown", e => {
+    const step = e.shiftKey ? 10 : 2;
+    const map = {ArrowLeft: -step, ArrowDown: -step, ArrowRight: step, ArrowUp: step};
+    if (e.key in map){ set(pos + map[e.key]); e.preventDefault(); e.stopPropagation(); }
+    else if (e.key === "Home"){ set(0); e.preventDefault(); }
+    else if (e.key === "End"){ set(100); e.preventDefault(); }
+  });
+  return box;
+}
+
+let current = "all", visible = [];
+const counts = {};
+gallery.forEach(g => { counts[g.category] = (counts[g.category] || 0) + 1; });
+const shownCats = cats.filter(c => counts[c.id]);
+function renderChips(){
+  const chips = $("chips"); chips.textContent = "";
+  const mk = (id, label, n) => el("button", {type: "button", "aria-pressed": String(current === id), "data-id": id,
+    onclick: () => setCategory(id, true)}, label, el("span", {class: "n", text: String(n)}));
+  chips.append(mk("all", "All", gallery.length));
+  shownCats.forEach(c => chips.append(mk(c.id, c.label, counts[c.id])));
+}
+function renderGrid(){
+  const grid = $("grid"); grid.textContent = "";
+  visible = gallery.filter(g => current === "all" || g.category === current);
+  const cat = catById[current];
+  $("catBlurb").textContent = cat ? (cat.blurb || "") : "";
+  if (!visible.length){ grid.append(el("div", {class: "empty", text: "Photos coming soon."})); return; }
+  visible.forEach((g, idx) => {
+    const label = catById[g.category].label;
+    grid.append(el("article", {class: "card gcard"},
+      compare(g, false),
+      el("div", {class: "cap"},
+        el("div", {class: "txt"},
+          el("b", {text: g.title || label}),
+          el("span", {}, current === "all" ? [el("span", {class: "tag", text: label}), " "] : null,
+            g.details || "", g.sample ? [" ", el("span", {class: "tag sample", text: "Sample"})] : null)),
+        el("button", {class: "btn small", type: "button", "aria-label": `Enlarge ${g.title || label}`, onclick: () => openLb(idx)}, "⤢"))));
+  });
+}
+function setCategory(id, fromClick){
+  current = (id === "all" || (catById[id] && counts[id])) ? id : "all";
+  renderChips(); renderGrid();
+  if (fromClick){
+    try { history.replaceState(null, "", current === "all" ? "#gallery" : "#gallery/" + current); } catch(_){}
+    const btn = document.querySelector(`#chips [data-id="${current}"]`);
+    if (btn){ btn.focus({preventScroll: true}); btn.scrollIntoView({block: "nearest", inline: "nearest"}); }
+  }
+}
+function fromHash(){
+  const m = location.hash.match(/^#gallery\/([\w-]+)/);
+  if (m){ setCategory(m[1], false); $("gallery").scrollIntoView(); }
+}
+
+const lb = $("lb"); let lbIdx = 0;
+function showLb(){
+  const g = visible[lbIdx]; if (!g) return;
+  $("lbStage").textContent = "";
+  $("lbStage").append(compare(g, true));
+  $("lbTitle").textContent = g.title || catById[g.category].label;
+  $("lbDetails").textContent = [catById[g.category].label, g.details].filter(Boolean).join(" · ") + (g.sample ? " · Sample" : "");
+  $("lbPrev").disabled = $("lbNext").disabled = visible.length < 2;
+}
+function openLb(i){
+  lbIdx = i; showLb();
+  if (typeof lb.showModal === "function"){ if (!lb.open) lb.showModal(); } else lb.setAttribute("open", "");
+  // Focus a nav button, not the slider, so the arrow keys change photos right away.
+  ($("lbNext").disabled ? $("lbClose") : $("lbNext")).focus();
+}
+const closeLb = () => { if (typeof lb.close === "function") lb.close(); else { lb.removeAttribute("open"); $("lbStage").textContent = ""; } };
+const stepLb = d => { if (visible.length > 1){ lbIdx = (lbIdx + d + visible.length) % visible.length; showLb(); } };
+$("lbPrev").onclick = () => stepLb(-1);
+$("lbNext").onclick = () => stepLb(1);
+$("lbClose").onclick = closeLb;
+lb.addEventListener("click", e => { if (e.target === lb) closeLb(); });
+lb.addEventListener("keydown", e => {
+  if (e.target.classList && e.target.classList.contains("knob")) return;
+  if (e.key === "ArrowLeft"){ stepLb(-1); e.preventDefault(); }
+  if (e.key === "ArrowRight"){ stepLb(1); e.preventDefault(); }
+});
+lb.addEventListener("close", () => { $("lbStage").textContent = ""; });
+
+/* ---------- reviews ---------- */
+function renderReviews(){
+  const list = $("revList"); list.textContent = "";
+  if (!reviews.length){ list.append(el("div", {class: "empty", text: "Reviews coming soon."})); return; }
+  reviews.forEach(r => {
+    const stars = Math.max(0, Math.min(5, Math.round(Number(r.stars) || 5)));
+    const cat = catById[r.category];
+    list.append(el("figure", {class: "card rev"},
+      el("div", {class: "stars", role: "img", "aria-label": `${stars} out of 5 stars`, text: "★".repeat(stars) + "☆".repeat(5 - stars)}),
+      el("blockquote", {text: r.text || ""}),
+      el("figcaption", {class: "who"},
+        el("b", {text: r.name || "Client"}), r.place ? el("span", {text: "· " + r.place}) : null,
+        cat ? el("span", {class: "tag", text: cat.label}) : null,
+        r.sample ? el("span", {class: "tag sample", text: "Sample"}) : null,
+        cat && counts[cat.id] ? el("button", {class: "linkbtn", type: "button", style: "font-size:13px", onclick: () => { setCategory(cat.id, true); $("gallery").scrollIntoView(); }, text: "See photos"}) : null)));
+  });
+}
+
+/* ---------- contact ---------- */
+function renderContact(){
+  const box = $("contactActs"); box.textContent = "";
+  const ph = digits(biz.phone);
+  const body = encodeURIComponent(`Hi ${biz.name}! I'd like a free quote. Here's a walkthrough video. My space is about ___ sq ft.`);
+  if (ph){
+    box.append(el("a", {class: "btn primary", href: `sms:${ph}?&body=${body}`}, "💬 Text us your video"));
+    box.append(el("a", {class: "btn", href: `tel:${ph}`}, "📞 Call " + biz.phone));
+  }
+  if (biz.email) box.append(el("a", {class: "btn" + (ph ? "" : " primary"), href: `mailto:${biz.email}?subject=${encodeURIComponent("Free quote request")}&body=${body}`}, "✉️ Email " + biz.email));
+  if (!ph && !biz.email){
+    box.append(el("div", {class: "btn primary", "aria-disabled": "true"}, "Text and call buttons appear here"));
+    box.append(el("p", {class: "fine", text: "Add a phone number or email in content.js."}));
+  }
+}
+
+/* ---------- preview banner: keeps sample content from going live unnoticed ---------- */
+function renderPreview(){
+  const issues = [];
+  const sg = gallery.filter(g => g.sample).length, sr = reviews.filter(r => r.sample).length;
+  const missing = gallery.filter(g => !g.after).length;
+  if (sg) issues.push(`${sg} sample photo set${sg > 1 ? "s" : ""}`);
+  if (missing && missing !== sg) issues.push(`${missing} photo set${missing > 1 ? "s" : ""} without an after photo`);
+  if (sr) issues.push(`${sr} sample review${sr > 1 ? "s" : ""}`);
+  if (!digits(biz.phone) && !biz.email) issues.push("no phone or email yet");
+  const dropped = (C.gallery || []).length - gallery.length;
+  if (dropped) issues.push(`${dropped} photo set${dropped > 1 ? "s" : ""} hidden because the category id doesn't match`);
+  if (!issues.length) return;
+  document.body.prepend(el("div", {class: "preview-bar", role: "status", id: "previewBar"}, el("div", {class: "wrap"},
+    el("b", {text: "Preview: "}), "this page still has " + issues.join(", ") + ". Replace them in content.js before publishing.")));
+}
+
+renderPrices(); renderChips(); renderGrid(); renderReviews(); renderContact(); renderPreview();
+fromHash();
+window.addEventListener("hashchange", fromHash);
+})();
+</script>
+</body>
+</html>
