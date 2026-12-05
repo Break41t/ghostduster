@@ -58,7 +58,7 @@ async function refresh(){
     const user = session.user;
     const staff = must(await sb.from("staff").select("role").eq("user_id", user.id).maybeSingle());
     if (staff){
-      cache.session = {role: "owner", email: user.email, userId: user.id};
+      cache.session = {role: "owner", staffRole: staff.role, email: user.email, userId: user.id};
       const from = GD.addDays(now, -120).toISOString(), to = GD.addDays(now, 240).toISOString();
       const [c, b, bu, m, ms] = await Promise.all([
         sb.from("customers").select("*").order("name"),

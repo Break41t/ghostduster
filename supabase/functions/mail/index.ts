@@ -1,7 +1,7 @@
 // Ghost Duster mail: one Supabase Edge Function with three routes.
 //   POST /functions/v1/mail/inbound  Resend "email.received" webhook (signature checked)
 //   POST /functions/v1/mail/contact  the site's "Send us a message" form (public, rate limited)
-//   POST /functions/v1/mail/send     Jen replies from her dashboard (owner sign-in required)
+//   POST /functions/v1/mail/send     Jen (or her manager) replies from the dashboard (staff sign-in required)
 // Deploy with "Verify JWT" OFF: this code checks every caller itself.
 // Secrets (Edge Functions > Secrets): RESEND_API_KEY, RESEND_WEBHOOK_SECRET.
 // Optional: MAIL_FROM (default "Ghost Duster <hello@ghostduster.com>"), SITE_URL (default https://ghostduster.com).
@@ -146,7 +146,7 @@ async function send(req: Request) {
   const { data: u, error: ue } = await admin.auth.getUser(token);
   if (ue || !u?.user) return json(req, { error: "not signed in" }, 401);
   const { data: staff } = await admin.from("staff").select("role").eq("user_id", u.user.id).maybeSingle();
-  if (!staff || staff.role !== "owner") return json(req, { error: "owner only" }, 403);
+  if (!staff || !["owner", "manager"].includes(staff.role)) return json(req, { error: "owner only" }, 403);
 
   const b = await req.json().catch(() => ({}));
   const to = clean(b.to, 320).toLowerCase(), text = clean(b.text, 20000);
