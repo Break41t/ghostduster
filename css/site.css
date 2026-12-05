@@ -125,3 +125,5 @@ footer.site a{color:var(--muted)}
 .viewas-bar .btn{background:#fff;color:#2a1f5c;border-color:#fff}
 .gbtn{min-height:44px;display:flex;justify-content:center}
 .gbtn > div{width:100%;display:flex;justify-content:center}
+/* Google's sign-in script injects "p a {color:#fff}"; keep our links readable. */
+body p a:not(.btn){color:var(--brand)}

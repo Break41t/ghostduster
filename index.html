@@ -531,6 +531,7 @@ function renderPreview(){
 /* Live: post straight to the "mail" edge function (no database library needed on this page). */
 async function sendContact(o){
   const B = CFG.backend || {};
+  if (GD.viewAs && GD.viewAs.active()) throw new Error("View only. Exit \u201cView as\u201d to make changes.");
   if (B.mode !== "live") return GD.api.sendContact(o);
   let r;
   try {
