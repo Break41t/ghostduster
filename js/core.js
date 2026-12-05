@@ -374,8 +374,18 @@ GD.api = {
       price: o.price, plan: "once", paid: false, address: c.address, notes: o.notes || ""}));
   },
   saveCustomer(c){ return ok(st().upsertCustomer(c)); },
-  saveSettings(s){ st().saveSettings(s); return ok(); }
+  saveSettings(s){ st().saveSettings(s); return ok(); },
+
+  /* inbox (demo: kept in memory only, nothing is sent) */
+  markMessage(id, patch){ const m = demoMessages.find(x => x.id === id); if (m) Object.assign(m, patch); return ok(); },
+  sendMail(o){ const orig = o.replyTo && demoMessages.find(x => x.id === o.replyTo); demoMessages.unshift({id: GD.uid(), direction: "out", source: "email", contactEmail: o.to, contactName: "", subject: o.subject || (orig ? (/^re:/i.test(orig.subject) ? orig.subject : "Re: " + orig.subject) : "Ghost Duster"), text: o.text, read: true, archived: false, createdAt: new Date().toISOString()}); return ok({ok: true}); },
+  sendContact(o){ demoMessages.unshift({id: GD.uid(), direction: "in", source: "form", contactEmail: o.email, contactName: o.name, subject: "Message from ghostduster.com", text: o.message, read: false, archived: false, createdAt: new Date().toISOString()}); return ok({ok: true}); }
 };
+const demoMessages = [
+  {id: "m1", direction: "in", source: "form", contactEmail: "maria@example.com", contactName: "Maria G.", subject: "Message from ghostduster.com", text: "Hi! Can you add the inside of the fridge next week? (sample)", read: false, archived: false, createdAt: new Date(Date.now() - 3600e3).toISOString()},
+  {id: "m2", direction: "in", source: "email", contactEmail: "host@example.com", contactName: "Sunset Rentals", subject: "Turnover on Friday", text: "Guests leave at 10. Lockbox code is the same. (sample)", read: true, archived: false, createdAt: new Date(Date.now() - 86400e3).toISOString()}
+];
+GD.store.messages = () => demoMessages.slice().sort((a, z) => new Date(z.createdAt) - new Date(a.createdAt));
 
 /* Pages call GD.start(render). Demo mode is ready at once; live mode (js/live.js) loads first. */
 GD.ready = Promise.resolve();
@@ -412,7 +422,7 @@ GD.slotPicker = function(container, opts){
   function render(){
     container.textContent = "";
     const all = openDays();
-    if (!all.length){ container.append(el("div", {class: "empty", text: "No open times in the next " + CFG.schedule.bookAheadDays + " days. Please call or text us."})); return; }
+    if (!all.length){ container.append(el("div", {class: "empty", text: "No open times in the next " + CFG.schedule.bookAheadDays + " days. Please send us a message from the home page."})); return; }
     if (!chosenDay){
       const keep = chosen && all.find(x => GD.dayKey(x.day) === GD.dayKey(chosen));
       chosenDay = keep ? keep.day : all[0].day;

@@ -10,7 +10,7 @@ if (B.mode !== "live") return;
 GD.mode = "live";
 
 let sb = null;
-const cache = {session: null, settings: null, customers: [], bookings: [], bundles: [], memberships: [], busy: []};
+const cache = {session: null, settings: null, customers: [], bookings: [], bundles: [], memberships: [], busy: [], messages: []};
 
 function loadScript(src){
   return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("Couldn't load " + src)); document.head.append(s); });
@@ -23,6 +23,8 @@ const mapCustomer = r => ({id: r.id, userId: r.user_id, name: r.name, email: r.e
 const mapBooking = r => ({id: r.id, customerId: r.customer_id, start: r.start_at, end: r.end_at, service: r.service, sqft: r.sqft, addons: r.addons || [],
   price: Number(r.price), plan: r.plan, membershipId: r.membership_id, bundleId: r.bundle_id, status: r.status, skipped: r.skipped,
   paid: r.paid, prepaid: r.prepaid, address: r.address, notes: r.notes});
+const mapMessage = r => ({id: r.id, direction: r.direction, source: r.source, contactEmail: r.contact_email, contactName: r.contact_name,
+  subject: r.subject, text: r.body_text, read: r.read, archived: r.archived, customerId: r.customer_id, createdAt: r.created_at});
 const mapBundle = r => ({id: r.id, customerId: r.customer_id, cleans: r.cleans, used: r.used, price: Number(r.price), purchasedAt: r.purchased_at, expiresAt: r.expires_at});
 const mapMember = r => ({id: r.id, customerId: r.customer_id, freq: r.freq, status: r.status, sqft: r.sqft, lockedPrice: Number(r.locked_price),
   skipsUsed: r.skips_used, startedAt: r.started_at, canceledAt: r.canceled_at});
@@ -50,7 +52,7 @@ async function refresh(){
   CFG.schedule.hours = st.hours;
 
   const {data: {session}} = await sb.auth.getSession();
-  cache.session = null; cache.customers = []; cache.bookings = []; cache.bundles = []; cache.memberships = []; cache.busy = [];
+  cache.session = null; cache.customers = []; cache.bookings = []; cache.bundles = []; cache.memberships = []; cache.busy = []; cache.messages = [];
   const now = new Date();
   if (session){
     const user = session.user;
@@ -58,13 +60,16 @@ async function refresh(){
     if (staff){
       cache.session = {role: "owner", email: user.email, userId: user.id};
       const from = GD.addDays(now, -120).toISOString(), to = GD.addDays(now, 240).toISOString();
-      const [c, b, bu, m] = await Promise.all([
+      const [c, b, bu, m, ms] = await Promise.all([
         sb.from("customers").select("*").order("name"),
         sb.from("bookings").select("*").gte("start_at", from).lte("start_at", to).order("start_at"),
         sb.from("bundles").select("*"),
-        sb.from("memberships").select("*")]);
+        sb.from("memberships").select("*"),
+        sb.from("messages").select("id,direction,source,contact_email,contact_name,subject,body_text,read,archived,customer_id,created_at").order("created_at", {ascending: false}).limit(500)]);
       cache.customers = must(c).map(mapCustomer); cache.bookings = must(b).map(mapBooking);
       cache.bundles = must(bu).map(mapBundle); cache.memberships = must(m).map(mapMember);
+      // The inbox table arrives with the mail setup; until then the dashboard just shows an empty inbox.
+      cache.messages = ms.error ? [] : ms.data.map(mapMessage);
     } else {
       let cid = null;
       const r = await sb.rpc("ensure_customer");
@@ -98,6 +103,8 @@ S.customer = id => cache.customers.find(c => c.id === id) || null;
 S.customerByEmail = email => { email = String(email || "").trim().toLowerCase(); return cache.customers.find(c => (c.email || "").toLowerCase() === email) || null; };
 S.bookings = f => { let b = cache.bookings.slice(); if (f && f.customerId) b = b.filter(x => x.customerId === f.customerId); return b.sort((a, z) => new Date(a.start) - new Date(z.start)); };
 S.bundles = cid => cache.bundles.filter(x => !cid || x.customerId === cid);
+S.messages = () => cache.messages.slice();
+S.reload = () => call(refresh);
 S.memberships = cid => cache.memberships.filter(x => !cid || x.customerId === cid);
 S.busy = exceptId => {
   if (cache.session && cache.session.role === "owner") return cache.bookings.filter(b => b.id !== exceptId && b.status !== "canceled").map(b => ({start: b.start, end: b.end, status: "scheduled"}));
@@ -107,9 +114,9 @@ S.busy = exceptId => {
 
 /* ---------- friendly errors ---------- */
 const FRIENDLY = [
-  [/booking closed/, "Online booking isn't open yet. Please call or text us to book."],
+  [/booking closed/, "Online booking isn't open yet. Please send us a message and we'll get you booked."],
   [/time not available/, "Sorry, that time was just taken. Please pick another."],
-  [/too close to change/, "It's less than " + CFG.schedule.cancelNoticeHours + " hours before your clean, so please call or text us to change it."],
+  [/too close to change/, "It's less than " + CFG.schedule.cancelNoticeHours + " hours before your clean, so please send us a message to change it."],
   [/no skips left/, "You've used all your skips this year. You can move this visit instead."],
   [/not with Ghost Club/, "Clean 3 can't be combined with Ghost Club. Your member rate already saves you more."],
   [/one bundle per quarter/, "Clean 3 is limited to one bundle every 3 months."],
@@ -128,8 +135,22 @@ function friendly(e){
   return new Error("Something went wrong. Please try again.");
 }
 const call = async (fn) => { try { return await fn(); } catch(e){ throw friendly(e); } };
+const mailCall = async (fn) => { try { return await fn(); } catch(e){ throw e.friendly ? e : friendly(e); } };
 const rpc = (name, args) => call(async () => must(await sb.rpc(name, args)));
 const back = () => location.href.split("#")[0];
+/* Mail goes through the "mail" edge function (it holds the email service's key, never the browser). */
+async function mailFn(route, body, signedIn){
+  const headers = {"Content-Type": "application/json", apikey: B.key};
+  if (signedIn){
+    const {data: {session}} = await sb.auth.getSession();
+    if (!session) throw new Error("not signed in");
+    headers.Authorization = "Bearer " + session.access_token;
+  }
+  const r = await fetch(B.url.replace(/\/$/, "") + "/functions/v1/mail/" + route, {method: "POST", headers, body: JSON.stringify(body)});
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok){ const e = new Error(out.error || ("mail " + r.status)); e.friendly = !!out.error && r.status < 500; throw e; }
+  return out;
+}
 
 /* ---------- actions ---------- */
 GD.api = {
@@ -187,6 +208,13 @@ GD.api = {
     Object.keys(map).forEach(k => { if (k in c) row[map[k]] = c[k] === "" && k === "email" ? null : c[k]; });
     must(await sb.from("customers").update(row).eq("id", c.id)); await refresh();
   }),
+  markMessage: (id, patch) => call(async () => {
+    const row = {}; if ("read" in patch) row.read = !!patch.read; if ("archived" in patch) row.archived = !!patch.archived;
+    must(await sb.from("messages").update(row).eq("id", id));
+    const m = cache.messages.find(x => x.id === id); if (m) Object.assign(m, patch);
+  }),
+  sendMail: (o) => mailCall(async () => { const r = await mailFn("send", {to: o.to, subject: o.subject || "", text: o.text, replyTo: o.replyTo || null}, true); await refresh(); return r; }),
+  sendContact: (o) => mailCall(() => mailFn("contact", {name: o.name, email: o.email, message: o.message, website: o.website || ""}, false)),
   saveSettings: (s) => call(async () => { must(await sb.from("settings").update({hours: s.hours, blocked: s.blocked || [], booking_open: s.bookingOpen !== false}).eq("id", 1)); await refresh(); })
 };
 

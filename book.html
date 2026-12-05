@@ -82,8 +82,9 @@ if (GD.store.settings().bookingOpen === false){
     el("p", {class: "muted", text: "We're putting the finishing touches on online booking. In the meantime, reach out and we'll get you on the calendar."}),
     el("div", {class: "acts"},
       tel ? el("a", {class: "btn primary", href: "sms:" + tel}, "Text " + biz.phone) : null,
-      biz.email ? el("a", {class: "btn", href: "mailto:" + biz.email}, "Email us") : null,
-      el("a", {class: "btn" + (tel ? "" : " primary"), href: "account.html"}, "Create your account"),
+      tel ? null : el("a", {class: "btn primary", href: "index.html#contact"}, "Send us a message"),
+      biz.email ? el("a", {class: "btn", href: "mailto:" + biz.email}, "Email " + biz.email) : null,
+      el("a", {class: "btn", href: "account.html"}, "Create your account"),
       el("a", {class: "btn", href: "index.html#prices"}, "See prices"))));
   return;
 }

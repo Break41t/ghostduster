@@ -271,7 +271,7 @@ function cancel(b, member){
 
 function tooLate(what){
   const biz = (window.GD_CONTENT && window.GD_CONTENT.business) || {};
-  openDialog("Please contact us", el("p", {text: `It's less than ${CFG.schedule.cancelNoticeHours} hours before your clean, so we can't ${what} it online. Please call or text${biz.phone ? " " + biz.phone : " us"} and we'll help.`}), []);
+  openDialog("Please contact us", el("p", {text: `It's less than ${CFG.schedule.cancelNoticeHours} hours before your clean, so we can't ${what} it online. Please ${biz.phone ? "call or text " + biz.phone : "send us a message"} and we'll help.`}), biz.phone ? [] : [el("a", {class: "btn primary", href: "index.html#contact"}, "Send a message")]);
 }
 
 function cancelMembership(m, minEnd){
