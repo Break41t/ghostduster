@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My account · Ghost Duster</title>
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="img/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<meta name="theme-color" content="#6A2BD9">
+<link rel="stylesheet" href="css/site.css">
+<style>
+  main{padding:28px 0 60px}
+  .signin{max-width:440px;margin:40px auto;padding:28px}
+  .signin h1{margin:0 0 6px;font-size:26px}
+  .hello{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+  .hello h1{margin:0;font-size:26px;flex:1}
+  .cols{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px;align-items:start}
+  @media (max-width:860px){.cols{grid-template-columns:1fr}}
+  .stack{display:flex;flex-direction:column;gap:18px}
+  .sec{padding:20px}
+  .sec h2{margin:0 0 12px;font-size:18px;display:flex;align-items:center;gap:8px}
+  .next{background:var(--brand);color:#fff;border:0}
+  .next h2{color:#fff}
+  .next .when{font-size:22px;font-weight:700;margin:0}
+  .next .muted{color:#ddd5ff}
+  .next .btn{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.3)}
+  .list{list-style:none;margin:0;padding:0}
+  .list li{display:flex;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+  .list li:first-child{border-top:0;padding-top:0}
+  .list .grow{flex:1;min-width:180px}
+  .list .grow b{display:block}
+  .meter{height:10px;background:#eeedf3;border-radius:999px;overflow:hidden;margin:8px 0}
+  .meter i{display:block;height:100%;background:var(--brand)}
+  .stat{font-size:28px;font-weight:700}
+  .copy{display:flex;gap:8px}
+  .copy input{font-family:ui-monospace,monospace}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="index.html"><img class="logo-img" src="img/logo-header.svg" alt="Ghost Duster" width="173" height="36"></a>
+    <nav class="links" aria-label="Site"><a href="index.html#prices">Prices</a><a href="index.html#plans">Plans</a><a href="account.html" aria-current="page">My account</a></nav>
+    <div class="right"><a class="btn primary small" href="book.html">Book a clean</a></div>
+  </div>
+</header>
+<main><div class="wrap" id="root"></div></main>
+
+<dialog id="dlg"><div class="body" id="dlgBody"></div><div class="foot" id="dlgFoot"></div></dialog>
+
+<script src="config.js"></script>
+<script src="content.js"></script>
+<script src="js/core.js"></script>
+<script src="js/live.js"></script>
+<script>
+(function(){
+"use strict";
+const CFG = window.GD_CONFIG, GD = window.GD;
+const {$, el, money} = GD;
+const root = $("root");
+const dlg = $("dlg");
+
+function openDialog(title, body, foot){
+  $("dlgBody").textContent = ""; $("dlgFoot").textContent = "";
+  $("dlgBody").append(el("h2", {style: "margin:0 0 12px;font-size:20px", text: title}), body);
+  $("dlgFoot").append(...foot, el("button", {class: "btn", type: "button", onclick: () => dlg.close()}, "Close"));
+  dlg.showModal();
+}
+
+/* ---------- sign in ---------- */
+function renderSignIn(){
+  root.textContent = "";
+  const email = el("input", {type: "email", id: "em", autocomplete: "email", placeholder: "you@example.com", required: true});
+  const err = el("p", {class: "fine", style: "color:var(--danger)", "aria-live": "assertive"});
+  const form = el("form", {class: "card signin", novalidate: true},
+    el("h1", {text: "Sign in"}),
+    el("p", {class: "muted", text: "No password to remember."}),
+    el("button", {class: "btn block", type: "button", onclick: e => GD.run(e.currentTarget, () => GD.api.signInGoogle("customer")).then(r => { if (!(r && r.redirecting)) render(); }, () => {})},
+      el("span", {"aria-hidden": "true", style: "font-weight:700;color:#4285f4", text: "G"}), " Continue with Google"),
+    el("label", {class: "f", for: "em", text: "Or use your email", style: "margin-top:16px"}), email, err,
+    el("button", {class: "btn primary block", type: "submit", style: "margin-top:12px"}, "Email me a sign-in link"),
+    el("p", {class: "fine", style: "margin-top:10px"}, "We only use your details for your cleans. ", el("a", {href: "privacy.html", text: "Privacy policy"})),
+    el("p", {class: "fine", style: "margin-top:16px"}, "New here? ", el("a", {href: "book.html", text: "Book your first clean"}), " and your account is made for you."),
+    GD.mode === "live" ? null : el("p", {class: "note", style: "margin-top:12px", text: "Preview: you're signed in right away. Try maria@example.com to see a Ghost Club member, or host@example.com for a Clean 3 bundle."}));
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    const v = email.value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)){ err.textContent = "Please enter a valid email."; email.focus(); return; }
+    GD.run(form.querySelector("button[type=submit]"), () => GD.api.signInEmail(v, "customer")).then(r => {
+      if (r && r.sent){
+        form.textContent = "";
+        form.append(el("h1", {text: "Check your email"}), el("p", {class: "muted", text: `We sent a sign-in link to ${v}. Open it on this device to finish signing in.`}),
+          el("button", {class: "linkbtn", type: "button", onclick: renderSignIn, text: "Use a different email"}));
+      } else render();
+    }, () => {});
+  });
+  root.append(form);
+}
+
+/* ---------- dashboard ---------- */
+function render(){
+  const s = GD.store.session();
+  if (!s || s.role !== "customer"){ renderSignIn(); return; }
+  const me = GD.store.customer(s.customerId);
+  if (!me){
+    root.textContent = "";
+    root.append(el("div", {class: "card signin"}, el("h1", {text: "Almost there"}),
+      el("p", {class: "muted", text: "We couldn't finish setting up your account. Please confirm your email from the link we sent, then reload this page."}),
+      el("button", {class: "btn", type: "button", onclick: signOut}, "Sign out")));
+    return;
+  }
+  root.textContent = "";
+  const now = new Date();
+  const mine = GD.store.bookings({customerId: me.id});
+  const upcoming = mine.filter(b => b.status === "scheduled" && new Date(b.end) > now);
+  const past = mine.filter(b => b.status === "completed").reverse();
+  const member = GD.store.memberships(me.id).find(m => m.status === "active");
+  const bundles = GD.store.bundles(me.id).filter(b => b.used < b.cleans && new Date(b.expiresAt) > now);
+
+  root.append(el("div", {class: "hello"},
+    el("h1", {text: "Hi " + (me.name ? me.name.split(" ")[0] : "there") + " 👋"}),
+    el("button", {class: "btn small", type: "button", onclick: editProfile}, "Edit my details"),
+    el("button", {class: "btn small", type: "button", onclick: signOut}, "Sign out")));
+  if (!me.name || !me.address) root.append(el("p", {class: "note", style: "margin:0 0 18px"}, "Add your name and address so we're ready for your first clean. ", el("button", {class: "linkbtn", type: "button", onclick: editProfile, text: "Add details"})));
+
+  const left = el("div", {class: "stack"}), right = el("div", {class: "stack"});
+  root.append(el("div", {class: "cols"}, left, right));
+
+  /* next clean */
+  const nx = upcoming[0];
+  if (nx){
+    const st = new Date(nx.start);
+    left.append(el("section", {class: "card sec next"},
+      el("h2", {text: "Your next clean"}),
+      el("p", {class: "when", text: GD.fmtLong(st)}),
+      el("p", {class: "muted", style: "margin:2px 0 14px", text: `${GD.fmtTime(st)} · ${GD.bookingLabel(nx)} · ${nx.address || me.address || ""}`}),
+      el("div", {style: "display:flex;gap:8px;flex-wrap:wrap"},
+        el("a", {class: "btn small", href: GD.icsUrl("Ghost Duster clean", nx.start, nx.end, nx.address || me.address), download: "ghost-duster-clean.ics"}, "📅 Add to calendar"),
+        el("button", {class: "btn small", type: "button", onclick: () => reschedule(nx)}, "Reschedule"),
+        el("button", {class: "btn small", type: "button", onclick: () => cancel(nx, member)}, nx.plan === "club" ? "Skip this visit" : "Cancel"))));
+  } else {
+    left.append(el("section", {class: "card sec"}, el("h2", {text: "No cleans scheduled"}),
+      el("p", {class: "muted", text: "Ready when you are."}), el("a", {class: "btn primary", href: "book.html"}, "Book a clean")));
+  }
+
+  /* upcoming */
+  if (upcoming.length > 1){
+    const ul = el("ul", {class: "list"});
+    upcoming.slice(1).forEach(b => {
+      const st = new Date(b.start);
+      ul.append(el("li", {},
+        el("div", {class: "grow"}, el("b", {text: GD.fmtWhen(st)}), el("span", {class: "fine", text: GD.bookingLabel(b)})),
+        el("button", {class: "btn small", type: "button", onclick: () => reschedule(b)}, "Reschedule"),
+        el("button", {class: "btn small", type: "button", onclick: () => cancel(b, member)}, b.plan === "club" ? "Skip" : "Cancel")));
+    });
+    left.append(el("section", {class: "card sec"}, el("h2", {text: "Coming up"}), ul));
+  }
+
+  /* bundle */
+  for (const b of bundles){
+    const booked = mine.filter(x => x.bundleId === b.id && x.status !== "canceled").length;
+    const left2 = b.cleans - booked;
+    left.append(el("section", {class: "card sec"},
+      el("h2", {}, "🧹 Clean 3 bundle"),
+      el("div", {class: "meter", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(b.cleans), "aria-valuenow": String(booked)}, el("i", {style: `width:${booked / b.cleans * 100}%`})),
+      el("p", {style: "margin:0 0 12px", text: `${booked} of ${b.cleans} cleans booked. Use them by ${GD.fmtDay(new Date(b.expiresAt))}.`}),
+      left2 > 0 ? el("a", {class: "btn primary", href: "book.html?bundle=" + encodeURIComponent(b.id)}, `Schedule clean ${booked + 1}`) : el("p", {class: "fine", text: "All cleans are scheduled."})));
+  }
+
+  /* past */
+  if (past.length){
+    const ul = el("ul", {class: "list"});
+    past.slice(0, 6).forEach(b => ul.append(el("li", {},
+      el("div", {class: "grow"}, el("b", {text: GD.fmtDay(new Date(b.start))}), el("span", {class: "fine", text: GD.bookingLabel(b)})),
+      el("a", {class: "btn small", href: "book.html?" + new URLSearchParams({service: b.service, sqft: b.sqft})}, "Book again"))));
+    left.append(el("section", {class: "card sec"}, el("h2", {text: "Past cleans"}), ul));
+  }
+
+  /* membership */
+  const club = CFG.plans.ghostClub;
+  if (member){
+    const f = club.frequencies.find(x => x.id === member.freq) || club.frequencies[0];
+    const minEnd = new Date(member.startedAt); minEnd.setMonth(minEnd.getMonth() + club.minimumMonths);
+    right.append(el("section", {class: "card sec"},
+      el("h2", {}, "👻 Ghost Club ", el("span", {class: "tag ok", text: "Active"})),
+      el("p", {style: "margin:0", text: `${f.label} general clean · ${money(member.lockedPrice)} per clean (${Math.round(f.discount * 100)}% off)`}),
+      el("p", {class: "fine", text: `Rate locked until ${GD.fmtDay(GD.addDays(new Date(member.startedAt), 365))}. Skips used this year: ${member.skipsUsed || 0} of ${club.skipsPerYear}.`}),
+      el("ul", {style: "margin:8px 0 12px;padding-left:18px;font-size:14px;color:var(--muted)"}, club.perks.map(p => el("li", {text: p}))),
+      el("button", {class: "btn small", type: "button", onclick: () => cancelMembership(member, minEnd)}, "Cancel membership")));
+  } else {
+    const sq = me.sqft || 1000;
+    const best = GD.quote({sqft: sq, plan: "club", freq: club.frequencies[0].id});
+    right.append(el("section", {class: "card sec"},
+      el("h2", {text: "👻 Join Ghost Club"}),
+      el("p", {class: "muted", style: "margin:0 0 12px", text: best.valid && !best.custom ? `Save up to ${Math.round(club.frequencies[0].discount * 100)}% on every clean, as low as ${money(best.perClean)} for your home. Priority booking and a free add-on every quarter.` : "Save on every clean with a recurring plan."}),
+      el("a", {class: "btn primary", href: "book.html?" + new URLSearchParams(Object.assign({plan: "club"}, me.sqft ? {sqft: me.sqft} : {}))}, "See member prices")));
+  }
+
+  /* rewards */
+  const R = CFG.rewards;
+  const pts = me.points || 0;
+  const credit = Math.floor(pts / R.pointsForCredit) * R.creditDollars + (me.credit || 0);
+  const toNext = R.pointsForCredit - (pts % R.pointsForCredit);
+  right.append(el("section", {class: "card sec"},
+    el("h2", {text: "🎁 Rewards"}),
+    el("div", {style: "display:flex;gap:24px"},
+      el("div", {}, el("div", {class: "stat", text: pts.toLocaleString()}), el("div", {class: "fine", text: "points"})),
+      el("div", {}, el("div", {class: "stat", text: money(credit)}), el("div", {class: "fine", text: "credit to use"}))),
+    el("div", {class: "meter"}, el("i", {style: `width:${(pts % R.pointsForCredit) / R.pointsForCredit * 100}%`})),
+    el("p", {class: "fine", style: "margin:0", text: `${toNext} more points to your next ${money(R.creditDollars)}. Credit comes off your next clean automatically.`})));
+
+  /* referral */
+  const link = location.href.replace(/account\.html.*$/, "book.html") + "?ref=" + encodeURIComponent(me.referralCode || "");
+  const inp = el("input", {type: "text", readonly: true, value: link, "aria-label": "Your referral link"});
+  right.append(el("section", {class: "card sec"},
+    el("h2", {text: "🤝 Give " + money(R.referralCredit) + ", get " + money(R.referralCredit)}),
+    el("p", {class: "muted", style: "margin:0 0 10px", text: `Share your link. After your friend's first clean, you both get ${money(R.referralCredit)} off.`}),
+    el("div", {class: "copy"}, inp, el("button", {class: "btn", type: "button", onclick: () => share(link, inp)}, navigator.share ? "Share" : "Copy"))));
+
+  /* raffle */
+  const year = now.getFullYear();
+  const done = mine.filter(b => b.status === "completed" && new Date(b.start).getFullYear() === year);
+  const entries = done.reduce((s, b) => s + (b.plan === "club" ? CFG.raffle.memberEntriesPerClean : CFG.raffle.entriesPerClean), 0);
+  const tier = GD.tierFor(me.sqft || 0);
+  right.append(el("section", {class: "card sec"},
+    el("h2", {text: "🎟️ Holiday raffle"}),
+    el("p", {style: "margin:0", text: `You have ${entries} ${entries === 1 ? "entry" : "entries"} for ${year + 1}'s draw in the ${tier.label} home tier.`}),
+    el("p", {class: "fine", text: `Every clean earns ${CFG.raffle.entriesPerClean} entry, Ghost Club members earn ${CFG.raffle.memberEntriesPerClean}. Winners get free general cleans at ${CFG.raffle.holidays.join(", ")}.`})));
+}
+
+/* ---------- actions ---------- */
+/* Run a server action from a dialog button, then close and redraw. Errors show as a toast and keep the dialog open. */
+function act(btn, fn, done){
+  GD.run(btn, fn).then(() => { dlg.close(); GD.toast(done); render(); }, () => {});
+}
+function signOut(){ GD.api.signOut().then(render, render); }
+const hoursUntil = b => (new Date(b.start) - new Date()) / 36e5;
+
+function reschedule(b){
+  const limit = CFG.schedule.cancelNoticeHours;
+  if (hoursUntil(b) < limit){ tooLate("reschedule"); return; }
+  let picked = null;
+  const holder = el("div");
+  const save = el("button", {class: "btn primary", type: "button", disabled: true, onclick: () => {
+    act(save, () => GD.api.reschedule(b.id, picked), "Moved to " + GD.fmtWhen(picked));
+  }}, "Move my clean");
+  openDialog("Pick a new time", holder, [save]);
+  GD.slotPicker(holder, {durationMin: (new Date(b.end) - new Date(b.start)) / 60000, excludeId: b.id, days: 7, onPick: t => { picked = t; save.disabled = false; }});
+}
+
+function cancel(b, member){
+  if (hoursUntil(b) < CFG.schedule.cancelNoticeHours){ tooLate(b.plan === "club" ? "skip" : "cancel"); return; }
+  const club = CFG.plans.ghostClub;
+  if (b.plan === "club"){
+    const used = member ? member.skipsUsed || 0 : 0;
+    if (member && used >= club.skipsPerYear){
+      openDialog("No skips left", el("p", {text: `You've used your ${club.skipsPerYear} skips this year. You can still move this visit to another day.`}),
+        [el("button", {class: "btn primary", type: "button", onclick: () => { dlg.close(); reschedule(b); }}, "Reschedule instead")]);
+      return;
+    }
+    openDialog("Skip this visit?", el("p", {text: `${GD.fmtWhen(new Date(b.start))}. This uses 1 of your ${club.skipsPerYear} skips for the year (${club.skipsPerYear - used} left).`}),
+      [el("button", {class: "btn primary", type: "button", onclick: e => act(e.currentTarget, () => GD.api.cancel(b.id), "Visit skipped")}, "Skip visit")]);
+    return;
+  }
+  const refund = b.plan === "clean3" ? "The clean goes back into your bundle." : b.paid ? "You'll get a full refund." : "";
+  openDialog("Cancel this clean?", el("p", {text: `${GD.fmtWhen(new Date(b.start))}. ${refund}`}),
+    [el("button", {class: "btn primary", type: "button", onclick: e => act(e.currentTarget, () => GD.api.cancel(b.id), "Clean canceled")}, "Yes, cancel it")]);
+}
+
+function tooLate(what){
+  const biz = (window.GD_CONTENT && window.GD_CONTENT.business) || {};
+  openDialog("Please contact us", el("p", {text: `It's less than ${CFG.schedule.cancelNoticeHours} hours before your clean, so we can't ${what} it online. Please call or text${biz.phone ? " " + biz.phone : " us"} and we'll help.`}), []);
+}
+
+function cancelMembership(m, minEnd){
+  if (new Date() < minEnd){
+    openDialog("Cancel Ghost Club", el("p", {text: `Ghost Club has a ${CFG.plans.ghostClub.minimumMonths}-month minimum. You can cancel online from ${GD.fmtDay(minEnd)}. Until then you can skip visits or contact us.`}), []);
+    return;
+  }
+  openDialog("Cancel Ghost Club?", el("p", {text: "Your future member visits will be canceled and your locked rate ends. You can rejoin anytime."}),
+    [el("button", {class: "btn danger", type: "button", onclick: e => act(e.currentTarget, () => GD.api.cancelMembership(m.id), "Membership canceled")}, "Cancel membership")]);
+}
+
+function editProfile(){
+  const me = GD.store.customer(GD.store.session().customerId);
+  const f = (id, label, type, val) => { const i = el(type === "textarea" ? "textarea" : "input", {id: "p_" + id, type: type === "textarea" ? null : type}); i.value = val || ""; return [el("label", {class: "f", for: "p_" + id, text: label}), i]; };
+  const body = el("div", {}, ...f("name", "Full name", "text", me.name), ...f("phone", "Mobile phone", "tel", me.phone),
+    ...f("address", "Address", "text", me.address), ...f("sqft", "Home size (sq ft)", "number", me.sqft || ""), ...f("notes", "Notes for Jen", "textarea", me.notes));
+  openDialog("My details", body, [el("button", {class: "btn primary", type: "button", onclick: e => act(e.currentTarget,
+    () => GD.api.updateProfile({name: $("p_name").value.trim(), phone: $("p_phone").value.trim(), address: $("p_address").value.trim(), sqft: Number($("p_sqft").value) || 0, notes: $("p_notes").value.trim()}), "Saved")}, "Save")]);
+}
+
+function share(link, inp){
+  if (navigator.share){ navigator.share({title: "Ghost Duster", text: "Get $" + CFG.rewards.referralCredit + " off your first Ghost Duster clean", url: link}).catch(() => {}); return; }
+  const done = () => GD.toast("Link copied");
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(link).then(done, () => { inp.select(); document.execCommand("copy"); done(); });
+  else { inp.select(); document.execCommand("copy"); done(); }
+}
+
+GD.start(() => { if (GD.mode !== "live") GD.previewBar(); render(); });
+})();
+</script>
+</body>
+</html>

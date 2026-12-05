@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book a clean · Ghost Duster</title>
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="img/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<meta name="theme-color" content="#6A2BD9">
+<link rel="stylesheet" href="css/site.css">
+<style>
+  main{padding:24px 0 60px}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+  @media (max-width:900px){.layout{grid-template-columns:1fr}}
+  .steps{display:flex;gap:6px;list-style:none;padding:0;margin:0 0 18px;counter-reset:s;flex-wrap:wrap}
+  .steps li{counter-increment:s;display:flex;align-items:center;gap:6px;color:var(--muted);font-size:14px}
+  .steps li::before{content:counter(s);width:24px;height:24px;border-radius:50%;border:2px solid var(--line);display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;background:#fff}
+  .steps li.on{color:var(--ink);font-weight:600}
+  .steps li.on::before{border-color:var(--brand);background:var(--brand);color:#fff}
+  .steps li.done::before{content:"✓";border-color:var(--ok);background:var(--ok);color:#fff}
+  .steps{gap:14px}
+  .panel{padding:22px}
+  .panel h2{margin:0 0 4px;font-size:22px}
+  .panel h3{margin:22px 0 8px;font-size:16px}
+  .actions{display:flex;gap:10px;justify-content:space-between;margin-top:24px;flex-wrap:wrap}
+  .actions .btn.primary{min-width:180px}
+  .summary{position:sticky;top:80px;padding:20px}
+  .summary h3{margin:0 0 10px;font-size:16px}
+  .summary .when{font-weight:600;margin:10px 0 0}
+  @media (max-width:900px){.summary{position:static;order:-1}}
+  .addons{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:0 10px}
+  .done{text-align:center;padding:36px 22px}
+  .done .big{font-size:56px;line-height:1}
+  .done .acts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="index.html"><img class="logo-img" src="img/logo-header.svg" alt="Ghost Duster" width="173" height="36"></a>
+    <nav class="links" aria-label="Site"><a href="index.html#prices">Prices</a><a href="index.html#plans">Plans</a><a href="book.html" aria-current="page">Book</a></nav>
+    <div class="right"><a class="btn small" href="account.html" id="acctLink">Sign in</a></div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <ol class="steps" id="steps" aria-label="Booking steps"></ol>
+    <div class="layout">
+      <section class="card panel" id="panel" aria-live="polite"></section>
+      <aside class="card summary" id="summary" aria-label="Your booking"></aside>
+    </div>
+  </div>
+</main>
+
+<script src="config.js"></script>
+<script src="content.js"></script>
+<script src="js/core.js"></script>
+<script src="js/live.js"></script>
+<script>
+GD.start(function(){
+"use strict";
+const CFG = window.GD_CONFIG;
+const {$, el, money} = GD;
+GD.previewBar();
+
+const STEPS = ["Your clean", "Pick a time", "Your details", "Confirm"];
+const q = GD.params();
+const session = GD.store.session();
+const me = session && session.role === "customer" ? GD.store.customer(session.customerId) : null;
+if (me) $("acctLink").textContent = "My account";
+
+/* Jen turns online booking on from her dashboard. Until then, show how to reach her. */
+if (GD.store.settings().bookingOpen === false){
+  const biz = (window.GD_CONTENT && window.GD_CONTENT.business) || {};
+  const tel = String(biz.phone || "").replace(/[^\d+]/g, "");
+  $("steps").remove(); $("summary").remove();
+  $("panel").append(el("div", {class: "done"},
+    el("div", {class: "big", text: "👻"}),
+    el("h1", {text: "Online booking opens soon"}),
+    el("p", {class: "muted", text: "We're putting the finishing touches on online booking. In the meantime, reach out and we'll get you on the calendar."}),
+    el("div", {class: "acts"},
+      tel ? el("a", {class: "btn primary", href: "sms:" + tel}, "Text " + biz.phone) : null,
+      biz.email ? el("a", {class: "btn", href: "mailto:" + biz.email}, "Email us") : null,
+      el("a", {class: "btn" + (tel ? "" : " primary"), href: "account.html"}, "Create your account"),
+      el("a", {class: "btn", href: "index.html#prices"}, "See prices"))));
+  return;
+}
+
+/* booking for a Clean 3 bundle the customer already owns */
+const bundle = q.bundle ? GD.store.bundles().find(b => b.id === q.bundle && me && b.customerId === me.id) : null;
+
+const st = {
+  step: 0,
+  sqft: q.sqft || (me && me.sqft) || "",
+  plan: ["once", "clean3", "club"].includes(q.plan) ? q.plan : "once",
+  service: CFG.services.some(s => s.id === q.service) ? q.service : "general",
+  freq: "biweekly",
+  addons: new Set(),
+  start: null,
+  d: {name: me ? me.name : "", email: me ? me.email : "", phone: me ? me.phone : "", address: me ? me.address : "", notes: me ? me.notes : "", ref: q.ref || ""},
+  done: null
+};
+/* Keep the booking while the customer signs in (Google or email link leaves the page). */
+const DRAFT = "gd_book_draft";
+function saveDraft(){ try { sessionStorage.setItem(DRAFT, JSON.stringify({step: st.step, sqft: st.sqft, plan: st.plan, service: st.service, freq: st.freq, addons: [...st.addons], start: st.start && st.start.toISOString(), d: st.d, at: Date.now()})); } catch(_){} }
+(function restore(){
+  let x = null; try { x = JSON.parse(sessionStorage.getItem(DRAFT)); sessionStorage.removeItem(DRAFT); } catch(_){}
+  if (!x || Date.now() - x.at > 3600e3) return;
+  Object.assign(st, {step: x.step, sqft: x.sqft, plan: x.plan, service: x.service, freq: x.freq, addons: new Set(x.addons || []), start: x.start ? new Date(x.start) : null});
+  st.d = Object.assign({}, x.d, me ? {email: me.email} : {});
+  if (me){ ["name", "phone", "address"].forEach(k => { if (!st.d[k] && me[k]) st.d[k] = me[k]; }); }
+  if (!st.d.name && session && session.name) st.d.name = session.name;
+})();
+
+const bundleProblem = bundle && (bundle.used >= bundle.cleans ? "All 3 cleans in this bundle are already booked." :
+  new Date(bundle.expiresAt) < new Date() ? "This bundle expired on " + GD.fmtDay(new Date(bundle.expiresAt)) + "." : "");
+if (bundle && !bundleProblem){ st.plan = "clean3"; st.sqft = me.sqft; st.step = 1; }
+
+const effService = () => st.plan === "once" ? st.service : (st.plan === "club" ? CFG.plans.ghostClub.service : CFG.plans.clean3.service);
+const addonIds = () => [...st.addons];
+const quote = () => GD.quote({sqft: st.sqft, service: st.service, addons: addonIds(), plan: st.plan, freq: st.freq});
+const duration = () => GD.durationMin(st.sqft, effService());
+
+/* ---------- step header ---------- */
+function renderSteps(){
+  const ol = $("steps"); ol.textContent = "";
+  STEPS.forEach((s, i) => ol.append(el("li", {class: i === st.step ? "on" : i < st.step ? "done" : "", "aria-current": i === st.step ? "step" : null, text: s})));
+  ol.classList.toggle("hidden", !!st.done);
+}
+
+/* ---------- summary ---------- */
+function renderSummary(){
+  const box = $("summary"); box.textContent = "";
+  box.classList.toggle("hidden", !!st.done);
+  box.append(el("h3", {text: "Your booking"}));
+  if (bundle){
+    box.append(el("p", {text: `Clean ${bundle.used + 1} of ${bundle.cleans} from your Clean 3 bundle. Already paid.`}));
+  } else {
+    const qq = quote();
+    if (!qq.valid){ box.append(el("p", {class: "muted", text: "Enter your square feet to see your price."})); return; }
+    if (qq.custom){ box.append(el("p", {class: "muted", text: "Custom quote needed for this size."})); return; }
+    const t = el("table", {class: "tot"});
+    for (const l of qq.lines) t.append(el("tr", {class: l.amount < 0 ? "neg" : ""}, el("td", {text: l.label}), el("td", {text: (l.amount < 0 ? "−" : "") + money(Math.abs(l.amount))})));
+    if (st.plan === "club"){
+      t.append(el("tr", {class: "sum"}, el("td", {text: "Per clean"}), el("td", {text: money(qq.perClean)})));
+      t.append(el("tr", {}, el("td", {text: "Due today"}), el("td", {text: money(0)})));
+    } else t.append(el("tr", {class: "sum"}, el("td", {text: "Due today"}), el("td", {text: money(qq.dueToday)})));
+    box.append(t);
+    if (qq.note) box.append(el("p", {class: "fine", text: qq.note}));
+    if (qq.later) box.append(el("p", {class: "fine", text: qq.later}));
+  }
+  if (st.start) box.append(el("p", {class: "when", text: "🗓 " + GD.fmtWhen(st.start)}));
+}
+
+/* ---------- steps ---------- */
+function tile(pressed, onclick, ...kids){ return el("button", {type: "button", class: "tile", "aria-pressed": String(pressed), onclick}, kids); }
+
+function stepClean(p){
+  p.append(el("h2", {text: "What do you need cleaned?"}));
+  p.append(el("label", {class: "f", for: "sq", text: "Home size (square feet)"}));
+  const inp = el("input", {type: "number", id: "sq", min: "1", step: "any", inputmode: "numeric", placeholder: "e.g. 1200", value: st.sqft, style: "max-width:220px"});
+  const err = el("p", {class: "fine", id: "sqErr", "aria-live": "polite"});
+  inp.addEventListener("input", () => { st.sqft = inp.value; refreshPrices(); renderSummary(); });
+  p.append(inp, err);
+
+  const planBox = el("div"), svcBox = el("div"), freqBox = el("div"), addBox = el("div");
+  p.append(el("h3", {text: "How often?"}), planBox, svcBox, freqBox, addBox);
+
+  function refreshPrices(){
+    const sq = Number(st.sqft);
+    const ok = sq > 0 && isFinite(sq);
+    err.textContent = "";
+    err.style.color = "";
+    if (st.sqft !== "" && !ok){ err.textContent = "Please enter a number, like 1200."; err.style.color = "var(--danger)"; }
+    if (ok && sq > CFG.pricing.customQuoteOver){
+      err.textContent = "";
+      err.append("Homes over " + CFG.pricing.customQuoteOver.toLocaleString() + " sq ft get a custom quote. ", el("a", {href: "index.html#quote", text: "Send us a video for a free quote"}), ".");
+    }
+    const base = sq > 0 && sq <= CFG.pricing.customQuoteOver ? sq : 1000;
+    const pq = plan => GD.quote({sqft: base, service: st.service, plan, freq: st.freq});
+    planBox.textContent = "";
+    const ex = sq > 0 && sq <= CFG.pricing.customQuoteOver ? "" : " (for 1,000 sq ft)";
+    planBox.append(el("div", {class: "tiles"},
+      tile(st.plan === "once", () => { st.plan = "once"; rerender(); }, el("b", {text: "One time"}), el("span", {class: "p", text: money(GD.basePrice(base, st.service).price) + ex}), el("small", {text: "Pay when you book"})),
+      tile(st.plan === "clean3", () => { st.plan = "clean3"; rerender(); }, el("b", {text: "Clean 3 bundle"}), el("span", {class: "p", text: money(pq("clean3").dueToday) + " for 3" + ex}), el("small", {text: "3rd clean 50% off, within 60 days"})),
+      tile(st.plan === "club", () => { st.plan = "club"; rerender(); }, el("b", {text: "Ghost Club"}), el("span", {class: "p", text: "From " + money(GD.quote({sqft: base, plan: "club", freq: CFG.plans.ghostClub.frequencies[0].id}).perClean) + ex}), el("small", {text: "Up to 15% off every clean"}))));
+
+    svcBox.textContent = "";
+    if (st.plan === "once"){
+      svcBox.append(el("h3", {text: "Type of clean"}), el("div", {class: "tiles"},
+        CFG.services.map(s => tile(st.service === s.id, () => { st.service = s.id; rerender(); },
+          el("b", {text: s.label}), el("span", {class: "p", text: money(GD.basePrice(base, s.id).price)}), el("small", {text: s.includes.slice(0, 2).join(", ")})))));
+    } else svcBox.append(el("p", {class: "fine", style: "margin-top:10px", text: (st.plan === "club" ? "Ghost Club" : "Clean 3") + " covers general cleans (kitchen, bathrooms, floors, sanitizing common areas)."}));
+
+    freqBox.textContent = "";
+    if (st.plan === "club"){
+      freqBox.append(el("h3", {text: "Visit every"}), el("div", {class: "tiles"},
+        CFG.plans.ghostClub.frequencies.map(f => tile(st.freq === f.id, () => { st.freq = f.id; rerender(); },
+          el("b", {text: f.label}), el("span", {class: "p", text: money(GD.quote({sqft: base, plan: "club", freq: f.id}).perClean) + " per clean"}), el("small", {text: Math.round(f.discount * 100) + "% off"})))));
+    }
+
+    addBox.textContent = "";
+    addBox.append(el("h3", {text: "Add-ons (optional)"}));
+    const grid = el("div", {class: "addons"});
+    for (const a of CFG.addons){
+      if (a.price == null){
+        grid.append(el("div", {class: "check", style: "cursor:default"}, el("span", {class: "grow"}, a.label), el("span", {class: "fine", text: "Ask in your notes"})));
+        continue;
+      }
+      const cb = el("input", {type: "checkbox", checked: st.addons.has(a.id)});
+      cb.addEventListener("change", () => { cb.checked ? st.addons.add(a.id) : st.addons.delete(a.id); renderSummary(); });
+      grid.append(el("label", {class: "check"}, cb, el("span", {class: "grow", text: a.label}), el("b", {text: "+" + money(a.price)})));
+    }
+    addBox.append(grid);
+  }
+  function rerender(){ refreshPrices(); renderSummary(); }
+  refreshPrices();
+
+  p.append(el("div", {class: "actions"}, el("a", {class: "btn", href: "index.html"}, "Cancel"),
+    el("button", {type: "button", class: "btn primary", onclick: () => {
+      const sq = Number(st.sqft);
+      if (!(sq > 0) || !isFinite(sq)){ err.textContent = "Please enter your home's square feet."; err.style.color = "var(--danger)"; inp.focus(); return; }
+      if (sq > CFG.pricing.customQuoteOver){ inp.focus(); return; }
+      go(1);
+    }}, "Continue to times")));
+  if (!st.sqft) setTimeout(() => inp.focus(), 0);
+}
+
+function stepTime(p){
+  p.append(el("h2", {text: "Pick a time"}));
+  const dur = duration();
+  const note = st.plan === "club" ? `This becomes your regular ${CFG.plans.ghostClub.frequencies.find(f => f.id === st.freq).label.toLowerCase()} time. ` :
+    st.plan === "clean3" && !bundle ? "Pick your first clean now. Schedule the other two anytime from your account. " : "";
+  p.append(el("p", {class: "muted", text: `${note}About ${Math.round(dur / 30) / 2} hours on site.`}));
+  const holder = el("div");
+  p.append(holder);
+  const cont = el("button", {type: "button", class: "btn primary", disabled: !st.start, onclick: () => go(2)}, "Continue");
+  GD.slotPicker(holder, {durationMin: dur, selected: st.start, onPick: t => { st.start = t; cont.disabled = false; renderSummary(); }});
+  p.append(el("div", {class: "actions"},
+    bundle ? el("a", {class: "btn", href: "account.html"}, "Back to account") : el("button", {type: "button", class: "btn", onclick: () => go(0)}, "Back"),
+    cont));
+}
+
+function stepDetails(p){
+  p.append(el("h2", {text: "Your details"}));
+  if (GD.mode === "live" && !me){
+    const em = el("input", {type: "email", id: "si_email", autocomplete: "email", placeholder: "you@example.com", value: st.d.email || ""});
+    const msg = el("p", {class: "fine", "aria-live": "polite"});
+    p.append(el("p", {class: "muted", text: "Sign in so you can manage your cleans later. No password needed."}),
+      el("button", {type: "button", class: "btn block", style: "margin-top:6px", onclick: e => { saveDraft(); GD.run(e.currentTarget, () => GD.api.signInGoogle()).catch(() => {}); }},
+        el("span", {"aria-hidden": "true", style: "font-weight:700;color:#4285f4", text: "G"}), "Continue with Google"),
+      el("div", {class: "row", style: "align-items:flex-end;margin-top:12px"},
+        el("div", {}, el("label", {class: "f", for: "si_email", text: "Or use your email"}), em),
+        el("div", {style: "flex:none"}, el("button", {type: "button", class: "btn primary", onclick: e => {
+          const v = em.value.trim();
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)){ msg.textContent = "Please enter a valid email."; em.focus(); return; }
+          st.d.email = v; saveDraft();
+          GD.run(e.currentTarget, () => GD.api.signInEmail(v)).then(() => { msg.textContent = `Check ${v} for a sign-in link. Open it on this device and you'll come right back here.`; }, () => {});
+        }}, "Email me a link"))),
+      msg,
+      el("div", {class: "actions"}, el("button", {type: "button", class: "btn", onclick: () => go(1)}, "Back")));
+    return;
+  }
+  p.append(el("p", {class: "muted", text: me ? "Check these are still right." : "We'll create your account so you can manage your cleans. No password needed."}));
+  const f = (id, label, type, attrs) => {
+    const inp = el(type === "textarea" ? "textarea" : "input", Object.assign({id: "d_" + id, type: type === "textarea" ? null : type}, attrs || {}));
+    inp.value = st.d[id] || "";
+    inp.addEventListener("input", () => { st.d[id] = inp.value; });
+    return [el("label", {class: "f", for: "d_" + id, text: label}), inp];
+  };
+  const form = el("form", {novalidate: true});
+  form.append(
+    ...f("name", "Full name", "text", {autocomplete: "name", required: true}),
+    el("div", {class: "row stack-xs"},
+      el("div", {}, ...f("email", "Email", "email", {autocomplete: "email", required: true, readonly: me ? true : null}),
+        me ? el("button", {type: "button", class: "linkbtn", style: "font-size:13px", onclick: () => { saveDraft(); GD.api.signOut().then(() => location.reload()); }, text: "Not you? Sign out"}) : null),
+      el("div", {}, ...f("phone", "Mobile phone (for reminders)", "tel", {autocomplete: "tel", required: true}))),
+    ...f("address", "Address to clean", "text", {autocomplete: "street-address", required: true}),
+    ...f("notes", "Notes for Jen: gate code, pets, parking, anything special (optional)", "textarea", {}),
+    me ? "" : el("div", {}, ...f("ref", "Referral code (optional)", "text", {autocomplete: "off", style: "max-width:220px;text-transform:uppercase"})));
+  const err = el("p", {class: "fine", style: "color:var(--danger)", "aria-live": "assertive"});
+  form.append(err);
+  form.addEventListener("submit", e => { e.preventDefault(); next(); });
+  function next(){
+    const d = st.d;
+    const missing = [["name", "your name"], ["email", "your email"], ["phone", "a phone number"], ["address", "the address"]].filter(([k]) => !String(d[k] || "").trim());
+    if (missing.length){ err.textContent = "Please add " + missing.map(m => m[1]).join(", ") + "."; $("d_" + missing[0][0]).focus(); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim())){ err.textContent = "Please check your email address."; $("d_email").focus(); return; }
+    if (String(d.phone).replace(/\D/g, "").length < 10){ err.textContent = "Please enter a 10-digit phone number."; $("d_phone").focus(); return; }
+    go(3);
+  }
+  p.append(form, el("div", {class: "actions"}, el("button", {type: "button", class: "btn", onclick: () => go(1)}, "Back"), el("button", {type: "button", class: "btn primary", onclick: next}, "Review booking")));
+}
+
+function blockReason(cust){
+  if (!cust || bundle) return "";
+  const active = GD.store.memberships(cust.id).find(m => m.status === "active");
+  if (st.plan === "club" && active) return "You're already a Ghost Club member. Your visits are in your account.";
+  if (st.plan === "clean3"){
+    if (active) return "Clean 3 can't be combined with Ghost Club. Your member rate already saves you more on every clean.";
+    const since = GD.addDays(new Date(), -90);
+    if (GD.store.bundles(cust.id).some(b => new Date(b.purchasedAt) > since)) return "Clean 3 is limited to one bundle every 3 months. You can book one-time cleans anytime.";
+  }
+  return "";
+}
+
+function stepConfirm(p){
+  const qq = quote();
+  p.append(el("h2", {text: "Confirm your booking"}));
+  const rows = [["When", GD.fmtWhen(st.start)], ["Where", st.d.address], ["Clean", bundle ? "General clean (Clean 3)" : st.plan === "once" ? GD.service(st.service).label : st.plan === "club" ? "General clean, Ghost Club" : "General clean, Clean 3 bundle"]];
+  if (st.addons.size) rows.push(["Add-ons", addonIds().map(id => GD.addon(id).label).join(", ")]);
+  rows.push(["Contact", `${st.d.name} · ${st.d.phone} · ${st.d.email}`]);
+  const t = el("table", {class: "tot"});
+  rows.forEach(([a, b]) => t.append(el("tr", {}, el("td", {class: "muted", text: a}), el("td", {style: "text-align:left;white-space:normal", text: b}))));
+  p.append(t);
+  const existing = GD.store.customerByEmail(st.d.email);
+  const block = blockReason(existing);
+  if (block){
+    p.append(el("p", {class: "note", style: "margin-top:16px", text: block}));
+    p.append(el("div", {class: "actions"}, el("button", {type: "button", class: "btn", onclick: () => go(0)}, "Change plan"), el("a", {class: "btn primary", href: "account.html"}, "Go to my account")));
+    return;
+  }
+  const policy = st.plan === "club"
+    ? `Your card is saved and charged ${money(qq.perClean)} after each clean. ${CFG.plans.ghostClub.minimumMonths}-month minimum. Skip or reschedule with ${CFG.plans.ghostClub.skipNoticeHours} hours notice.`
+    : `Free cancellation or rescheduling up to ${CFG.schedule.cancelNoticeHours} hours before your clean.`;
+  p.append(el("p", {class: "fine", style: "margin-top:16px", text: policy}));
+  if (GD.mode !== "live") p.append(el("p", {class: "note", text: "Preview: in the live site this button opens a secure Stripe checkout. Nothing is charged here."}));
+  else if (!(GD.store.settings() || {}).requirePayment && !bundle && st.plan !== "club") p.append(el("p", {class: "note", text: "You'll pay Jen after your clean. Card payments online are coming soon."}));
+  const payOnline = GD.mode !== "live" || (GD.store.settings() || {}).requirePayment;
+  const label = bundle ? "Confirm clean" : st.plan === "club" ? (payOnline ? "Save card and join" : "Join Ghost Club") : payOnline ? `Pay ${money(qq.dueToday)} and book` : `Book for ${money(qq.dueToday)}`;
+  p.append(el("div", {class: "actions"}, el("button", {type: "button", class: "btn", onclick: () => go(2)}, "Back"),
+    el("button", {type: "button", class: "btn primary", id: "payBtn", onclick: confirm}, label)));
+}
+
+/* ---------- create the booking ---------- */
+function confirm(e){
+  GD.run(e.currentTarget, () => GD.api.book({start: st.start, service: st.service, sqft: st.sqft, addons: addonIds(), plan: bundle ? "clean3" : st.plan,
+    freq: st.freq, details: st.d, bundleId: bundle ? bundle.id : null}))
+    .then(first => { st.done = first; render(); },
+      err => { if (/time was just taken/.test(err.message)){ st.start = null; go(1); } });
+}
+
+function stepDone(p){
+  const b = st.done;
+  p.append(el("div", {class: "done"},
+    el("div", {class: "big", text: "👻✨"}),
+    el("h2", {text: "You're booked!"}),
+    el("p", {}, el("b", {text: GD.fmtLong(new Date(b.start)) + " at " + GD.fmtTime(new Date(b.start))})),
+    el("p", {class: "muted", text: `A confirmation is on its way to ${st.d.email}. We'll text a reminder the day before.`}),
+    st.plan === "club" ? el("p", {class: "muted", text: "Your next Ghost Club visits are already on the calendar."}) : null,
+    st.plan === "clean3" && !bundle ? el("p", {class: "muted", text: "Schedule your other 2 cleans anytime from your account."}) : null,
+    el("div", {class: "acts"},
+      el("a", {class: "btn", href: GD.icsUrl("Ghost Duster clean", b.start, b.end, b.address), download: "ghost-duster-clean.ics"}, "📅 Add to calendar"),
+      el("a", {class: "btn primary", href: "account.html"}, "View my account"))));
+}
+
+/* ---------- router ---------- */
+function go(n){ st.step = n; render(); window.scrollTo({top: 0}); const h = $("panel").querySelector("h2"); if (h){ h.tabIndex = -1; h.focus({preventScroll: true}); } }
+function render(){
+  const p = $("panel"); p.textContent = "";
+  renderSteps(); renderSummary();
+  if (st.done) return stepDone(p);
+  if (q.bundle && (!bundle || bundleProblem)){
+    p.append(el("h2", {text: "Can't use this bundle"}), el("p", {class: "muted", text: bundleProblem || "Please sign in to use your Clean 3 bundle."}),
+      el("div", {class: "actions"}, el("a", {class: "btn primary", href: "account.html"}, "Go to my account")));
+    $("summary").classList.add("hidden"); return;
+  }
+  [stepClean, stepTime, stepDetails, stepConfirm][st.step](p);
+}
+render();
+});
+</script>
+</body>
+</html>

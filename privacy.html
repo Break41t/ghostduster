@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy · Ghost Duster</title>
+<meta name="description" content="How Ghost Duster collects, uses and protects your information.">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="img/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<meta name="theme-color" content="#6A2BD9">
+<link rel="stylesheet" href="css/site.css">
+<style>
+  main{padding:32px 0 64px}
+  .doc{max-width:760px}
+  .doc h1{font-size:32px;margin:0 0 6px}
+  .doc h2{font-size:20px;margin:28px 0 8px}
+  .doc p,.doc li{line-height:1.65}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="index.html"><img class="logo-img" src="img/logo-header.svg" alt="Ghost Duster" width="173" height="36"></a>
+    <nav class="links" aria-label="Site"><a href="index.html#prices">Prices</a><a href="index.html#plans">Plans</a><a href="book.html">Book</a></nav>
+    <div class="right"><a class="btn small" href="account.html">Sign in</a></div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap doc">
+    <h1>Privacy policy</h1>
+    <p class="muted">Last updated December 5, 2026</p>
+
+    <p>Ghost Duster is a cleaning business. This page explains what information we collect through ghostduster.com, why, and the choices you have.</p>
+
+    <h2>What we collect</h2>
+    <ul>
+      <li><b>Account details:</b> your name and email address. If you sign in with Google, Google shares only your name, email address and profile picture with us. We never see your Google password.</li>
+      <li><b>Booking details:</b> your phone number, the address to be cleaned, your home's square footage, the services and dates you choose, and any notes you give us (for example gate codes or pets).</li>
+      <li><b>Rewards:</b> your points, credits, referral code and raffle entries.</li>
+    </ul>
+
+    <h2>How we use it</h2>
+    <ul>
+      <li>To schedule, perform and confirm your cleans.</li>
+      <li>To contact you about your bookings, for example reminders or schedule changes.</li>
+      <li>To run your Ghost Club membership, Clean 3 bundle, rewards and the holiday raffle.</li>
+    </ul>
+    <p>We do not sell your information, and we do not use it for advertising.</p>
+
+    <h2>Who can see it</h2>
+    <p>Only you and Ghost Duster's owner can see your account and bookings. Your information is stored with our service providers, who process it on our behalf:</p>
+    <ul>
+      <li><b>Supabase</b>, which hosts our database and sign-in.</li>
+      <li><b>Google</b>, if you choose to sign in with Google.</li>
+      <li><b>GitHub Pages</b>, which hosts this website.</li>
+    </ul>
+    <p>When online payments are added, card payments will be handled by Stripe. We will never see or store your full card number.</p>
+
+    <h2>Keeping it safe</h2>
+    <p>Your information is sent over an encrypted connection (HTTPS) and protected by access rules in our database, so each customer can only reach their own account.</p>
+
+    <h2>Your choices</h2>
+    <ul>
+      <li>You can view and update your details at any time on the <a href="account.html">My account</a> page.</li>
+      <li>You can ask us to delete your account and information. We will do so unless we must keep a record by law, for example for tax purposes.</li>
+    </ul>
+
+    <h2>Contact us</h2>
+    <p id="contactLine">Questions or requests? Contact Ghost Duster using the details on our <a href="index.html">home page</a>.</p>
+  </div>
+</main>
+
+<footer class="site">
+  <div class="wrap">© <span id="yr"></span> Ghost Duster · <a href="index.html">Home</a> · <a href="account.html">My account</a></div>
+</footer>
+
+<script src="content.js"></script>
+<script>
+document.getElementById("yr").textContent = new Date().getFullYear();
+(function(){
+  var b = (window.GD_CONTENT && window.GD_CONTENT.business) || {};
+  if (!b.email && !b.phone) return;
+  var p = document.getElementById("contactLine"); p.textContent = "Questions or requests? ";
+  if (b.email){ var a = document.createElement("a"); a.href = "mailto:" + b.email; a.textContent = b.email; p.append("Email ", a); }
+  if (b.phone){ p.append((b.email ? " or call or text " : "Call or text ") + b.phone); }
+  p.append(".");
+})();
+</script>
+</body>
+</html>

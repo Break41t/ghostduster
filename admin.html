@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Owner dashboard · Ghost Duster</title>
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="img/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<meta name="theme-color" content="#6A2BD9">
+<link rel="stylesheet" href="css/site.css">
+<style>
+  main{padding:24px 0 60px}
+  .signin{max-width:440px;margin:40px auto;padding:28px}
+  .signin h1{margin:0 0 6px;font-size:26px}
+  .topline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+  .topline h1{margin:0;font-size:24px;flex:1}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:18px}
+  .stats .card{padding:14px 16px}
+  .stats b{display:block;font-size:24px}
+  .stats span{color:var(--muted);font-size:13px}
+  .weekbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .weekbar h2{margin:0;font-size:18px;flex:1;min-width:200px}
+  .week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+  .daycol{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;min-height:160px;display:flex;flex-direction:column;gap:6px}
+  .daycol.today{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
+  .daycol.closed{background:#faf9fc}
+  .daycol h3{margin:0 0 2px;font-size:13px;color:var(--muted);font-weight:600;display:flex;justify-content:space-between}
+  .bk{border:0;text-align:left;background:var(--brand-soft);border-left:4px solid var(--brand);border-radius:8px;padding:6px 8px;cursor:pointer;font-size:13px;line-height:1.3;width:100%}
+  .bk b{display:block;font-size:13px}
+  .bk.club{background:#eaf4ff;border-left-color:#2f7bd8}
+  .bk.clean3{background:#fff3e6;border-left-color:#d9822b}
+  .bk.completed{background:var(--ok-soft);border-left-color:var(--ok)}
+  .bk.canceled{background:#f2f1f5;border-left-color:#bbb;color:var(--muted);text-decoration:line-through}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:10px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+  @media (max-width:900px){.week{grid-template-columns:1fr}.daycol{min-height:0}.daycol.empty-day{display:none}}
+  table.data{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:14px}
+  table.data th,table.data td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+  table.data th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:#faf9fc}
+  table.data tr.click{cursor:pointer}
+  table.data tr.click:hover td{background:#faf9fc}
+  @media (max-width:700px){table.data .hide-sm{display:none}}
+  .kv{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;font-size:14px;margin:0}
+  .kv dt{color:var(--muted)}
+  .kv dd{margin:0}
+  .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .hours{display:grid;grid-template-columns:110px 90px 1fr 1fr;gap:8px 10px;align-items:center;max-width:560px}
+  .tiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+  .winner{background:var(--ok-soft);border-radius:10px;padding:10px;margin-top:10px;font-weight:600}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="index.html"><img class="logo-img" src="img/logo-header.svg" alt="Ghost Duster" width="173" height="36"> <span class="tag gray" style="vertical-align:3px">Owner</span></a>
+    <nav class="links"></nav>
+    <div class="right"><a class="btn small" href="index.html">View site</a></div>
+  </div>
+</header>
+<main><div class="wrap" id="root"></div></main>
+<dialog id="dlg"><div class="body" id="dlgBody"></div><div class="foot" id="dlgFoot"></div></dialog>
+
+<script src="config.js"></script>
+<script src="js/core.js"></script>
+<script src="js/live.js"></script>
+<script>
+(function(){
+"use strict";
+const CFG = window.GD_CONFIG, GD = window.GD;
+const {$, el, money} = GD;
+const root = $("root"), dlg = $("dlg");
+let tab = "schedule", weekStart = GD.startOfWeek(new Date()), search = "", winners = null;
+
+function openDialog(title, body, foot){
+  $("dlgBody").textContent = ""; $("dlgFoot").textContent = "";
+  $("dlgBody").append(el("h2", {style: "margin:0 0 12px;font-size:20px", text: title}), body);
+  $("dlgFoot").append(...(foot || []), el("button", {class: "btn", type: "button", onclick: () => dlg.close()}, "Close"));
+  if (!dlg.open) dlg.showModal();
+}
+const custName = id => (GD.store.customer(id) || {}).name || "Unknown customer";
+const field = (id, label, type, val, attrs) => {
+  const i = el(type === "textarea" ? "textarea" : type === "select" ? "select" : "input", Object.assign({id, type: ["textarea", "select"].includes(type) ? null : type}, attrs || {}));
+  if (type !== "select") i.value = val == null ? "" : val;
+  return [el("label", {class: "f", for: id, text: label}), i];
+};
+
+/* ---------- sign in ---------- */
+function renderSignIn(){
+  root.textContent = "";
+  const live = GD.mode === "live", s = GD.store.session();
+  const email = el("input", {type: "email", id: "em", autocomplete: "email", placeholder: "jen@ghostduster.com"});
+  const msg = el("p", {class: "fine", "aria-live": "polite"});
+  const form = el("form", {class: "card signin"},
+    el("h1", {text: "Owner sign in"}),
+    s && s.role !== "owner" ? el("p", {class: "note", style: "margin:0 0 12px"}, `${s.email} isn't the owner account. `, el("button", {class: "linkbtn", type: "button", onclick: signOut, text: "Sign out"}), " and use Jen's account.")
+      : el("p", {class: "muted", text: "Only Ghost Duster's owner account can open this page."}),
+    el("button", {class: "btn block", type: "button", onclick: e => GD.run(e.currentTarget, () => GD.api.signInGoogle("owner")).then(r => { if (!(r && r.redirecting)) render(); }, () => {})},
+      el("span", {"aria-hidden": "true", style: "font-weight:700;color:#4285f4", text: "G"}), " Continue with Google"),
+    el("label", {class: "f", for: "em", text: "Or use your email", style: "margin-top:16px"}), email,
+    el("button", {class: "btn primary block", type: "submit", style: "margin-top:14px"}, "Email me a sign-in link"), msg,
+    live ? null : el("p", {class: "note", style: "margin-top:14px", text: "Preview: any email signs you in as Jen. The live version only lets the owner's account in."}));
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    const v = email.value.trim() || (live ? "" : "jen@ghostduster.com");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)){ msg.style.color = "var(--danger)"; msg.textContent = "Please enter a valid email."; return; }
+    GD.run(form.querySelector("button[type=submit]"), () => GD.api.signInEmail(v, "owner")).then(r => {
+      if (r && r.sent){ msg.style.color = ""; msg.textContent = `Check ${v} for a sign-in link. Open it on this device.`; } else render();
+    }, () => {});
+  });
+  root.append(form);
+}
+
+/* ---------- shell ---------- */
+function render(){
+  const s = GD.store.session();
+  if (!s || s.role !== "owner"){ renderSignIn(); return; }
+  root.textContent = "";
+  root.append(el("div", {class: "topline"},
+    el("h1", {text: "Hi Jen 👋"}),
+    el("button", {class: "btn primary", type: "button", onclick: () => newBooking()}, "+ New booking"),
+    el("button", {class: "btn", type: "button", onclick: signOut}, "Sign out")));
+  root.append(stats());
+  const tabs = el("div", {class: "tabs", role: "tablist"});
+  [["schedule", "Schedule"], ["customers", "Customers"], ["raffle", "Raffle"], ["settings", "Booking & hours"]].forEach(([id, label]) =>
+    tabs.append(el("button", {type: "button", role: "tab", "aria-selected": String(tab === id), onclick: () => { tab = id; render(); }}, label)));
+  root.append(tabs);
+  const panel = el("div", {role: "tabpanel"});
+  root.append(panel);
+  ({schedule: renderSchedule, customers: renderCustomers, raffle: renderRaffle, settings: renderSettings})[tab](panel);
+}
+
+function revenueOf(list){ return list.filter(b => b.paid && b.status !== "canceled").reduce((s, b) => s + (b.price || 0), 0); }
+function stats(){
+  const now = new Date(), all = GD.store.bookings();
+  const today = all.filter(b => GD.dayKey(new Date(b.start)) === GD.dayKey(now) && b.status !== "canceled");
+  const ws = GD.startOfWeek(now), we = GD.addDays(ws, 7);
+  const week = all.filter(b => new Date(b.start) >= ws && new Date(b.start) < we && b.status !== "canceled");
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const month = all.filter(b => new Date(b.start) >= monthStart && new Date(b.start) < nextMonth);
+  const bundleRev = GD.store.bundles().filter(b => new Date(b.purchasedAt) >= monthStart).reduce((s, b) => s + b.price, 0);
+  const members = GD.store.memberships().filter(m => m.status === "active").length;
+  const box = el("div", {class: "stats"});
+  [[today.length, "cleans today"], [week.length, "cleans this week"], [money(revenueOf(month) + bundleRev), "paid for this month"], [members, "Ghost Club members"]]
+    .forEach(([v, l]) => box.append(el("div", {class: "card"}, el("b", {text: String(v)}), el("span", {text: l}))));
+  return box;
+}
+
+/* ---------- schedule ---------- */
+function renderSchedule(p){
+  const we = GD.addDays(weekStart, 6);
+  p.append(el("div", {class: "weekbar"},
+    el("h2", {text: `${weekStart.toLocaleDateString("en-US", {month: "short", day: "numeric"})} – ${we.toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"})}`}),
+    el("button", {class: "btn small", type: "button", "aria-label": "Previous week", onclick: () => { weekStart = GD.addDays(weekStart, -7); render(); }}, "‹"),
+    el("button", {class: "btn small", type: "button", onclick: () => { weekStart = GD.startOfWeek(new Date()); render(); }}, "This week"),
+    el("button", {class: "btn small", type: "button", "aria-label": "Next week", onclick: () => { weekStart = GD.addDays(weekStart, 7); render(); }}, "›")));
+  const settings = GD.store.settings();
+  const all = GD.store.bookings();
+  const grid = el("div", {class: "week"});
+  for (let i = 0; i < 7; i++){
+    const d = GD.addDays(weekStart, i), key = GD.dayKey(d);
+    const items = all.filter(b => GD.dayKey(new Date(b.start)) === key);
+    const closed = !GD.hoursFor(d, settings) || (settings.blocked || []).includes(key);
+    const col = el("div", {class: "daycol" + (key === GD.dayKey(new Date()) ? " today" : "") + (closed ? " closed" : "") + (items.length ? "" : " empty-day")},
+      el("h3", {}, el("span", {text: d.toLocaleDateString("en-US", {weekday: "short", month: "numeric", day: "numeric"})}), closed ? el("span", {text: "Off"}) : null));
+    items.forEach(b => col.append(el("button", {type: "button", class: "bk " + (b.status === "scheduled" ? b.plan : b.status), onclick: () => showBooking(b.id)},
+      el("b", {text: `${GD.fmtTime(new Date(b.start))} ${custName(b.customerId)}`}),
+      `${GD.service(b.service).label} · ${Number(b.sqft).toLocaleString()} sq ft`)));
+    if (!items.length) col.append(el("span", {class: "fine", text: closed ? "" : "No cleans"}));
+    grid.append(col);
+  }
+  p.append(grid);
+  p.append(el("div", {class: "legend"},
+    [["var(--brand)", "One-time"], ["#d9822b", "Clean 3"], ["#2f7bd8", "Ghost Club"], ["var(--ok)", "Done"], ["#bbb", "Canceled"]]
+      .map(([c, l]) => el("span", {}, el("i", {style: "background:" + c}), l))));
+}
+
+function showBooking(id){
+  const b = GD.store.bookings().find(x => x.id === id); if (!b) return;
+  const c = GD.store.customer(b.customerId) || {};
+  const st = new Date(b.start), en = new Date(b.end);
+  const tel = String(c.phone || "").replace(/[^\d+]/g, "");
+  const addr = b.address || c.address || "";
+  const kv = el("dl", {class: "kv"});
+  const row = (k, v) => kv.append(el("dt", {text: k}), el("dd", {}, v));
+  row("When", `${GD.fmtLong(st)}, ${GD.fmtTime(st)} – ${GD.fmtTime(en)}`);
+  row("Customer", c.name || "—");
+  row("Phone", tel ? el("span", {}, el("a", {href: "tel:" + tel, text: c.phone}), " · ", el("a", {href: "sms:" + tel, text: "Text"})) : "—");
+  row("Address", addr ? el("a", {href: "https://maps.google.com/?q=" + encodeURIComponent(addr), target: "_blank", rel: "noopener", text: addr}) : "—");
+  row("Clean", `${GD.bookingLabel(b)} · ${Number(b.sqft).toLocaleString()} sq ft`);
+  if ((b.addons || []).length) row("Add-ons", b.addons.map(a => (GD.addon(a) || {label: a}).label).join(", "));
+  row("Price", b.prepaid ? "Prepaid (Clean 3 bundle)" : money(b.price || 0));
+  row("Status", el("span", {}, el("span", {class: "tag " + (b.status === "completed" ? "ok" : b.status === "canceled" ? "gray" : ""), text: b.status}), " ",
+    el("span", {class: "tag " + (b.paid ? "ok" : "warn"), text: b.paid ? "paid" : "not paid"})));
+  if (b.notes || c.notes) row("Notes", b.notes || c.notes);
+  const foot = [];
+  if (b.status === "scheduled"){
+    foot.push(el("button", {class: "btn ok", type: "button", onclick: e => complete(b, e.currentTarget)}, "✓ Mark done"));
+    foot.push(el("button", {class: "btn", type: "button", onclick: () => moveBooking(b)}, "Move"));
+    foot.push(el("button", {class: "btn danger", type: "button", onclick: () => { if (confirmInline(foot, "Cancel this clean?")) return; }}, "Cancel"));
+  }
+  if (!b.paid && b.status !== "canceled") foot.push(el("button", {class: "btn", type: "button", onclick: e => GD.run(e.currentTarget, () => GD.api.markPaid(b.id)).then(() => { render(); showBooking(b.id); GD.toast("Marked paid"); }, () => {})}, "Mark paid"));
+  openDialog(c.name || "Booking", kv, foot);
+
+  function confirmInline(){
+    openDialog("Cancel this clean?", el("p", {text: `${c.name}, ${GD.fmtWhen(st)}. Let the customer know.${b.paid && !b.prepaid ? " A refund would be issued in Stripe in the live version." : ""}`}),
+      [el("button", {class: "btn danger", type: "button", onclick: e => act(e.currentTarget, () => GD.api.ownerCancel(b.id), "Canceled")}, "Yes, cancel")]);
+    return true;
+  }
+}
+
+/* Mark a clean done: payment for members, points, referral credit. */
+function complete(b, btn){
+  const c = GD.store.customer(b.customerId) || {};
+  GD.run(btn, () => GD.api.complete(b.id)).then(r => {
+    r = r || {};
+    dlg.close(); render();
+    GD.toast(`Done. ${c.name || "Customer"} earned ${r.points || 0} points.${r.referral ? " Referral credit added for both friends." : ""}`, 4000);
+  }, () => {});
+}
+
+function moveBooking(b){
+  const dur = (new Date(b.end) - new Date(b.start)) / 60000;
+  const st = new Date(b.start);
+  const body = el("div", {},
+    el("p", {class: "muted", style: "margin:0", text: "As the owner you can pick any time, even outside your hours."}),
+    el("div", {class: "row"}, el("div", {}, ...field("mvDate", "Date", "date", GD.dayKey(st))), el("div", {}, ...field("mvTime", "Start time", "time", st.toTimeString().slice(0, 5)))),
+    el("p", {class: "fine", id: "mvWarn", style: "color:var(--warn)"}));
+  openDialog("Move clean", body, [el("button", {class: "btn primary", type: "button", onclick: e => {
+    const t = parseLocal($("mvDate").value, $("mvTime").value);
+    if (!t){ $("mvWarn").textContent = "Pick a date and time."; return; }
+    const clash = overlaps(t, dur, b.id);
+    if (clash && $("mvWarn").dataset.ok !== String(t.getTime())){ $("mvWarn").textContent = `Overlaps ${custName(clash.customerId)} at ${GD.fmtTime(new Date(clash.start))}. Press Save again to keep it anyway.`; $("mvWarn").dataset.ok = String(t.getTime()); return; }
+    act(e.currentTarget, () => GD.api.move(b.id, t), "Moved to " + GD.fmtWhen(t));
+  }}, "Save")]);
+}
+const parseLocal = (d, t) => { if (!d || !t) return null; const [y, m, dd] = d.split("-").map(Number), [h, mi] = t.split(":").map(Number); const x = new Date(y, m - 1, dd, h, mi); return isNaN(x) ? null : x; };
+const overlaps = (t, dur, exceptId) => { const e = GD.addMin(t, dur); return GD.store.bookings().find(b => b.id !== exceptId && b.status !== "canceled" && t < new Date(b.end) && e > new Date(b.start)); };
+
+/* ---------- new booking (phone or existing clients) ---------- */
+function newBooking(preCustomerId){
+  const custs = GD.store.customers().sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
+  const body = el("div");
+  const sel = field("nbCust", "Customer", "select")[1];
+  sel.append(el("option", {value: "", text: "+ New customer"}), custs.map(c => el("option", {value: c.id, text: `${c.name || c.email}${c.address ? " · " + c.address : ""}`})));
+  if (preCustomerId) sel.value = preCustomerId;
+  const newBox = el("div", {},
+    el("div", {class: "row stack-xs"}, el("div", {}, ...field("nbName", "Name", "text")), el("div", {}, ...field("nbPhone", "Phone", "tel"))),
+    el("div", {class: "row stack-xs"}, el("div", {}, ...field("nbEmail", "Email (optional)", "email")), el("div", {}, ...field("nbAddr", "Address", "text"))));
+  const svc = field("nbSvc", "Type of clean", "select")[1];
+  CFG.services.forEach(s => svc.append(el("option", {value: s.id, text: s.label})));
+  const tomorrow = GD.addDays(new Date(), 1);
+  body.append(el("label", {class: "f", for: "nbCust", text: "Customer"}), sel, newBox,
+    el("div", {class: "row stack-xs"}, el("div", {}, el("label", {class: "f", for: "nbSvc", text: "Type of clean"}), svc), el("div", {}, ...field("nbSq", "Square feet", "number", "", {min: 1}))),
+    el("div", {class: "row"}, el("div", {}, ...field("nbDate", "Date", "date", GD.dayKey(tomorrow))), el("div", {}, ...field("nbTime", "Start time", "time", "09:00"))),
+    el("div", {class: "row"}, el("div", {}, ...field("nbPrice", "Price ($)", "number", "", {min: 0, step: "0.01"})), el("div", {}, ...field("nbDur", "Hours on site", "number", "", {min: 0.5, step: "0.5"}))),
+    ...field("nbNotes", "Notes", "textarea", ""),
+    el("p", {class: "fine", id: "nbErr", style: "color:var(--danger)"}));
+  let priceTouched = false, durTouched = false;
+  const recalc = () => {
+    const c = GD.store.customer(sel.value);
+    newBox.classList.toggle("hidden", !!c);
+    const sq = Number($("nbSq").value);
+    const bp = GD.basePrice(sq, svc.value);
+    if (!priceTouched) $("nbPrice").value = bp.valid && !bp.custom ? bp.price : "";
+    if (!durTouched) $("nbDur").value = sq > 0 ? GD.durationMin(sq, svc.value) / 60 : "";
+  };
+  openDialog("New booking", body, [el("button", {class: "btn primary", type: "button", onclick: e => save(e.currentTarget)}, "Save booking")]);
+  sel.addEventListener("change", () => { const c = GD.store.customer(sel.value); if (c && c.sqft) $("nbSq").value = c.sqft; recalc(); });
+  [svc, $("nbSq")].forEach(x => x.addEventListener("input", recalc));
+  $("nbPrice").addEventListener("input", () => { priceTouched = true; });
+  $("nbDur").addEventListener("input", () => { durTouched = true; });
+  sel.dispatchEvent(new Event("change"));
+
+  function save(btn){
+    const err = $("nbErr"); err.textContent = ""; err.style.color = "var(--danger)";
+    const c = GD.store.customer(sel.value);
+    const nc = c ? null : {name: $("nbName").value.trim(), phone: $("nbPhone").value.trim(), email: $("nbEmail").value.trim(), address: $("nbAddr").value.trim()};
+    if (nc && (!nc.name || !nc.phone)){ err.textContent = "Add the new customer's name and phone."; return; }
+    const sq = Number($("nbSq").value), t = parseLocal($("nbDate").value, $("nbTime").value), hrs = Number($("nbDur").value), price = Number($("nbPrice").value);
+    if (!(sq > 0)){ err.textContent = "Add the square feet."; return; }
+    if (!t){ err.textContent = "Pick a date and time."; return; }
+    if (!(hrs > 0)){ err.textContent = "Add the hours on site."; return; }
+    if (!(price >= 0) || $("nbPrice").value === ""){ err.textContent = "Add a price (homes over 4,000 sq ft need one typed in)."; return; }
+    const clash = overlaps(t, hrs * 60);
+    if (clash && err.dataset.ok !== String(t.getTime())){ err.style.color = "var(--warn)"; err.textContent = `Overlaps ${custName(clash.customerId)} at ${GD.fmtTime(new Date(clash.start))}. Press Save again to book anyway.`; err.dataset.ok = String(t.getTime()); return; }
+    GD.run(btn, () => GD.api.ownerBook({customerId: c ? c.id : null, newCustomer: nc, service: svc.value, sqft: sq, start: t, minutes: hrs * 60, price, notes: $("nbNotes").value.trim()}))
+      .then(() => { dlg.close(); weekStart = GD.startOfWeek(t); tab = "schedule"; render(); GD.toast("Booked " + GD.fmtWhen(t)); }, () => {});
+  }
+}
+
+/* ---------- customers ---------- */
+function custSummary(c){
+  const now = new Date();
+  const bs = GD.store.bookings({customerId: c.id});
+  const next = bs.find(b => b.status === "scheduled" && new Date(b.start) > now);
+  const spent = revenueOf(bs) + GD.store.bundles(c.id).reduce((s, b) => s + b.price, 0);
+  const member = GD.store.memberships(c.id).find(m => m.status === "active");
+  const bundle = GD.store.bundles(c.id).find(b => new Date(b.expiresAt) > now && b.used < b.cleans);
+  return {bs, next, spent, member, bundle, done: bs.filter(b => b.status === "completed").length};
+}
+function renderCustomers(p){
+  const inp = el("input", {type: "text", placeholder: "Search name, phone, email or address", value: search, "aria-label": "Search customers", style: "max-width:420px"});
+  inp.addEventListener("input", () => { search = inp.value; draw(); });
+  p.append(el("div", {class: "weekbar"}, inp, el("span", {class: "fine", id: "custCount"})));
+  const holder = el("div"); p.append(holder);
+  function draw(){
+    holder.textContent = "";
+    const s = search.trim().toLowerCase();
+    const list = GD.store.customers().filter(c => !s || [c.name, c.email, c.phone, c.address].some(v => String(v || "").toLowerCase().includes(s)))
+      .map(c => ({c, x: custSummary(c)})).sort((a, b) => b.x.spent - a.x.spent);
+    $("custCount").textContent = `${list.length} customer${list.length === 1 ? "" : "s"}`;
+    if (!list.length){ holder.append(el("div", {class: "empty", text: "No customers match."})); return; }
+    const t = el("table", {class: "data"}, el("thead", {}, el("tr", {}, el("th", {text: "Customer"}), el("th", {text: "Plan"}), el("th", {text: "Next clean", class: "hide-sm"}), el("th", {text: "Spent", class: "hide-sm"}))));
+    const tb = el("tbody");
+    list.forEach(({c, x}) => {
+      const tr = el("tr", {class: "click", tabindex: "0", onclick: () => showCustomer(c.id)},
+        el("td", {}, el("b", {text: c.name || c.email}), el("div", {class: "fine", text: [c.phone, c.address].filter(Boolean).join(" · ")})),
+        el("td", {}, x.member ? el("span", {class: "tag", style: "background:#eaf4ff;color:#1d5aa6", text: "Ghost Club"}) : x.bundle ? el("span", {class: "tag", style: "background:#fff3e6;color:#9a5a12", text: `Clean 3 · ${x.bundle.used}/3`}) : el("span", {class: "tag gray", text: "One-time"})),
+        el("td", {class: "hide-sm", text: x.next ? GD.fmtWhen(new Date(x.next.start)) : "—"}),
+        el("td", {class: "hide-sm", text: money(x.spent)}));
+      tr.addEventListener("keydown", e => { if (e.key === "Enter") showCustomer(c.id); });
+      tb.append(tr);
+    });
+    t.append(tb); holder.append(t);
+  }
+  draw();
+}
+function showCustomer(id){
+  const c = GD.store.customer(id); if (!c) return;
+  const x = custSummary(c);
+  const body = el("div", {},
+    el("div", {class: "row stack-xs"}, el("div", {}, ...field("cuName", "Name", "text", c.name)), el("div", {}, ...field("cuPhone", "Phone", "tel", c.phone))),
+    el("div", {class: "row stack-xs"}, el("div", {}, ...field("cuEmail", "Email", "email", c.email)), el("div", {}, ...field("cuSq", "Square feet", "number", c.sqft))),
+    ...field("cuAddr", "Address", "text", c.address),
+    ...field("cuNotes", "Private notes (gate codes, pets, preferences)", "textarea", c.notes),
+    el("p", {class: "fine", text: `${x.done} cleans done · ${money(x.spent)} spent · ${c.points || 0} points · ${money(c.credit || 0)} credit${x.member ? " · Ghost Club " + x.member.freq : ""}${c.referredBy ? " · referred by " + c.referredBy : ""}`}),
+    el("h3", {style: "font-size:15px;margin:16px 0 6px", text: "History"}),
+    x.bs.length ? el("ul", {style: "margin:0;padding-left:18px;font-size:14px"}, x.bs.slice().reverse().slice(0, 12).map(b =>
+      el("li", {text: `${GD.fmtDay(new Date(b.start))} · ${GD.bookingLabel(b)} · ${b.status}${b.prepaid ? "" : " · " + money(b.price || 0)}`}))) : el("p", {class: "fine", text: "No cleans yet."}));
+  openDialog(c.name || c.email || "Customer", body, [
+    el("button", {class: "btn", type: "button", onclick: () => { dlg.close(); newBooking(c.id); }}, "+ Book"),
+    el("button", {class: "btn primary", type: "button", onclick: e => act(e.currentTarget,
+      () => GD.api.saveCustomer({id: c.id, name: $("cuName").value.trim(), phone: $("cuPhone").value.trim(), email: $("cuEmail").value.trim(), sqft: Number($("cuSq").value) || 0, address: $("cuAddr").value.trim(), notes: $("cuNotes").value.trim()}), "Saved")}, "Save")]);
+}
+
+/* ---------- raffle ---------- */
+function renderRaffle(p){
+  const year = new Date().getFullYear();
+  const RF = CFG.raffle;
+  p.append(el("p", {class: "muted", style: "margin-top:0", text: `Entries from cleans completed in ${year}. Members get ${RF.memberEntriesPerClean} per clean. Draw in ${RF.drawMonth}: one winner per tier gets free general cleans at ${RF.holidays.join(", ")}, each voucher good for ${RF.voucherDays} days after the holiday.`}));
+  const byTier = {};
+  GD.store.customers().forEach(c => {
+    const n = GD.store.bookings({customerId: c.id}).filter(b => b.status === "completed" && new Date(b.start).getFullYear() === year)
+      .reduce((s, b) => s + (b.plan === "club" ? RF.memberEntriesPerClean : RF.entriesPerClean), 0);
+    if (n){ const t = GD.tierFor(c.sqft || 0).id; (byTier[t] = byTier[t] || []).push({c, n}); }
+  });
+  const grid = el("div", {class: "tiers"});
+  RF.tiers.forEach((t, i) => {
+    const list = (byTier[t.id] || []).sort((a, b) => b.n - a.n);
+    const prev = i ? RF.tiers[i - 1].maxSqft + 1 : 0;
+    const range = t.maxSqft === Infinity ? `${prev.toLocaleString()}+ sq ft` : `${prev ? prev.toLocaleString() : "under " + (t.maxSqft + 1).toLocaleString()}${prev ? "–" + t.maxSqft.toLocaleString() : ""} sq ft`;
+    grid.append(el("div", {class: "card pad"},
+      el("h3", {style: "margin:0", text: t.label}), el("p", {class: "fine", style: "margin:0 0 10px", text: range}),
+      list.length ? el("ul", {style: "margin:0;padding-left:18px;font-size:14px"}, list.map(x => el("li", {text: `${x.c.name || x.c.email}: ${x.n}`}))) : el("p", {class: "fine", text: "No entries yet."}),
+      winners && winners[t.id] ? el("div", {class: "winner", text: "🏆 " + (winners[t.id].name || winners[t.id].email)}) : null));
+  });
+  p.append(grid);
+  p.append(el("div", {class: "acts"}, el("button", {class: "btn primary", type: "button", onclick: () => {
+    winners = {};
+    RF.tiers.forEach(t => {
+      const list = byTier[t.id] || []; const total = list.reduce((s, x) => s + x.n, 0);
+      let r = Math.random() * total;
+      for (const x of list){ r -= x.n; if (r < 0){ winners[t.id] = x.c; break; } }
+    });
+    render();
+  }}, "Draw winners"), el("span", {class: "fine", style: "align-self:center", text: "Preview: the draw isn't saved. The live version records winners and issues vouchers."})));
+}
+
+/* ---------- settings ---------- */
+function renderSettings(p){
+  const s = JSON.parse(JSON.stringify(GD.store.settings()));
+  s.blocked = s.blocked || [];
+  const names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const grid = el("div", {class: "hours"}, el("b", {text: "Day"}), el("b", {text: "Open"}), el("b", {text: "From"}), el("b", {text: "To"}));
+  names.forEach((n, i) => {
+    const h = s.hours[i];
+    const on = el("input", {type: "checkbox", checked: !!h, "aria-label": n + " open"});
+    const from = el("input", {type: "time", value: h ? h[0] : "09:00", disabled: !h, "aria-label": n + " from"});
+    const to = el("input", {type: "time", value: h ? h[1] : "17:00", disabled: !h, "aria-label": n + " to"});
+    const upd = () => { from.disabled = to.disabled = !on.checked; s.hours[i] = on.checked ? [from.value, to.value] : null; };
+    [on, from, to].forEach(x => x.addEventListener("change", upd));
+    grid.append(el("span", {text: n}), on, from, to);
+  });
+  const blockedList = el("div", {class: "chips", style: "flex-wrap:wrap"});
+  const drawBlocked = () => {
+    blockedList.textContent = "";
+    if (!s.blocked.length) blockedList.append(el("span", {class: "fine", text: "No days off added."}));
+    s.blocked.sort().forEach(k => blockedList.append(el("button", {type: "button", "aria-label": "Remove " + k, onclick: () => { s.blocked = s.blocked.filter(x => x !== k); drawBlocked(); }}, GD.fmtDay(GD.fromDayKey(k)) + " ✕")));
+  };
+  const day = el("input", {type: "date", "aria-label": "Day off", style: "max-width:200px"});
+  const err = el("p", {class: "fine", style: "color:var(--danger)"});
+  const openBox = el("input", {type: "checkbox", id: "bkOpen", checked: s.bookingOpen !== false});
+  openBox.addEventListener("change", () => { s.bookingOpen = openBox.checked; });
+  p.append(el("div", {class: "card pad"},
+    el("h3", {style: "margin:0 0 4px", text: "Online booking"}),
+    el("label", {for: "bkOpen", style: "display:flex;gap:10px;align-items:center;margin:0 0 6px;font-weight:600"}, openBox, "Customers can book online"),
+    el("p", {class: "fine", style: "margin:0 0 22px", text: "When this is off, the booking page asks customers to call, text or email you instead. You can still add bookings yourself. Press Save at the bottom."}),
+    el("h3", {style: "margin:0 0 4px", text: "Working hours"}), el("p", {class: "fine", style: "margin:0 0 12px", text: "Customers can only book inside these hours."}), grid,
+    el("h3", {style: "margin:22px 0 4px", text: "Days off"}), el("p", {class: "fine", style: "margin:0 0 10px", text: "Vacations, holidays or busy days. Customers can't book these."}),
+    el("div", {style: "display:flex;gap:8px;margin-bottom:10px"}, day, el("button", {class: "btn small", type: "button", onclick: () => { if (day.value && !s.blocked.includes(day.value)){ s.blocked.push(day.value); drawBlocked(); day.value = ""; } }}, "Add day off")),
+    blockedList, err,
+    el("div", {class: "acts"}, el("button", {class: "btn primary", type: "button", onclick: e => {
+      const bad = Object.entries(s.hours).find(([, h]) => h && h[0] >= h[1]);
+      if (bad){ err.textContent = `${names[bad[0]]}: the end time must be after the start time.`; return; }
+      err.textContent = ""; GD.run(e.currentTarget, () => GD.api.saveSettings(s)).then(() => GD.toast("Saved"), () => {});
+    }}, "Save"))));
+  drawBlocked();
+}
+
+/* Run an owner action from a dialog button, then close and redraw. Errors show as a toast and keep the dialog open. */
+function act(btn, fn, done){ GD.run(btn, fn).then(() => { dlg.close(); render(); GD.toast(done); }, () => {}); }
+function signOut(){ GD.api.signOut().then(render, render); }
+
+GD.start(() => { if (GD.mode !== "live") GD.previewBar(); render(); });
+})();
+</script>
+</body>
+</html>

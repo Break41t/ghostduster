@@ -1,0 +1,206 @@
+/* Ghost Duster live mode: real accounts and data in Supabase (schema "ghostduster").
+   Turned on by GD_CONFIG.backend.mode = "live". In demo mode this file does nothing.
+   It replaces GD.store's read methods with a cache loaded from the server, and GD.api's
+   actions with server calls. Pages don't change. */
+(function(){
+"use strict";
+const CFG = window.GD_CONFIG, GD = window.GD;
+const B = CFG.backend || {};
+if (B.mode !== "live") return;
+GD.mode = "live";
+
+let sb = null;
+const cache = {session: null, settings: null, customers: [], bookings: [], bundles: [], memberships: [], busy: []};
+
+function loadScript(src){
+  return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("Couldn't load " + src)); document.head.append(s); });
+}
+const base = (document.currentScript && document.currentScript.src || "").replace(/js\/live\.js.*$/, "");
+
+/* ---------- row mapping (database snake_case -> page camelCase) ---------- */
+const mapCustomer = r => ({id: r.id, userId: r.user_id, name: r.name, email: r.email || "", phone: r.phone, address: r.address, sqft: r.sqft, notes: r.notes,
+  referralCode: r.referral_code, referredBy: r.referred_by, referralPaid: r.referral_paid, points: r.points, credit: Number(r.credit), createdAt: r.created_at});
+const mapBooking = r => ({id: r.id, customerId: r.customer_id, start: r.start_at, end: r.end_at, service: r.service, sqft: r.sqft, addons: r.addons || [],
+  price: Number(r.price), plan: r.plan, membershipId: r.membership_id, bundleId: r.bundle_id, status: r.status, skipped: r.skipped,
+  paid: r.paid, prepaid: r.prepaid, address: r.address, notes: r.notes});
+const mapBundle = r => ({id: r.id, customerId: r.customer_id, cleans: r.cleans, used: r.used, price: Number(r.price), purchasedAt: r.purchased_at, expiresAt: r.expires_at});
+const mapMember = r => ({id: r.id, customerId: r.customer_id, freq: r.freq, status: r.status, sqft: r.sqft, lockedPrice: Number(r.locked_price),
+  skipsUsed: r.skips_used, startedAt: r.started_at, canceledAt: r.canceled_at});
+
+/* Server rules win over config.js so prices can't drift between the site and the database. */
+function applyRules(rules){
+  if (!rules) return;
+  if (rules.pricing) Object.assign(CFG.pricing, rules.pricing);
+  if (rules.addons) CFG.addons.forEach(a => { if (a.id in rules.addons) a.price = rules.addons[a.id]; });
+  if (rules.clean3) Object.assign(CFG.plans.clean3, rules.clean3);
+  if (rules.club){
+    CFG.plans.ghostClub.frequencies.forEach(f => { const x = rules.club[f.id]; if (x){ f.days = x.days; f.discount = x.discount; } });
+    ["minimumMonths", "skipNoticeHours", "skipsPerYear"].forEach(k => { if (k in rules.club) CFG.plans.ghostClub[k] = rules.club[k]; });
+  }
+  if (rules.rewards) Object.assign(CFG.rewards, rules.rewards);
+  if (rules.schedule) Object.assign(CFG.schedule, rules.schedule);
+}
+
+const must = ({data, error}) => { if (error) throw error; return data; };
+
+async function refresh(){
+  const st = must(await sb.from("settings").select("id,hours,blocked,timezone,require_payment,booking_open,rules").eq("id", 1).single());
+  applyRules(st.rules);
+  cache.settings = {hours: st.hours, blocked: st.blocked || [], timezone: st.timezone, requirePayment: st.require_payment, bookingOpen: !!st.booking_open};
+  CFG.schedule.hours = st.hours;
+
+  const {data: {session}} = await sb.auth.getSession();
+  cache.session = null; cache.customers = []; cache.bookings = []; cache.bundles = []; cache.memberships = []; cache.busy = [];
+  const now = new Date();
+  if (session){
+    const user = session.user;
+    const staff = must(await sb.from("staff").select("role").eq("user_id", user.id).maybeSingle());
+    if (staff){
+      cache.session = {role: "owner", email: user.email, userId: user.id};
+      const from = GD.addDays(now, -120).toISOString(), to = GD.addDays(now, 240).toISOString();
+      const [c, b, bu, m] = await Promise.all([
+        sb.from("customers").select("*").order("name"),
+        sb.from("bookings").select("*").gte("start_at", from).lte("start_at", to).order("start_at"),
+        sb.from("bundles").select("*"),
+        sb.from("memberships").select("*")]);
+      cache.customers = must(c).map(mapCustomer); cache.bookings = must(b).map(mapBooking);
+      cache.bundles = must(bu).map(mapBundle); cache.memberships = must(m).map(mapMember);
+    } else {
+      let cid = null;
+      const r = await sb.rpc("ensure_customer");
+      if (r.error && !/not confirmed/.test(r.error.message)) throw r.error;
+      cid = r.data || null;
+      cache.session = {role: "customer", email: user.email, userId: user.id, customerId: cid,
+        name: (user.user_metadata && (user.user_metadata.full_name || user.user_metadata.name)) || ""};
+      if (cid){
+        const [c, b, bu, m] = await Promise.all([
+          sb.from("customers").select("*"), sb.from("bookings").select("*").order("start_at"),
+          sb.from("bundles").select("*"), sb.from("memberships").select("*")]);
+        cache.customers = must(c).map(mapCustomer); cache.bookings = must(b).map(mapBooking);
+        cache.bundles = must(bu).map(mapBundle); cache.memberships = must(m).map(mapMember);
+      }
+    }
+  }
+  if (!cache.session || cache.session.role !== "owner"){
+    const to = GD.addDays(now, CFG.schedule.bookAheadDays + 2).toISOString();
+    cache.busy = must(await sb.rpc("busy_times", {from_ts: now.toISOString(), to_ts: to})).map(x => ({start: x.start_at, end: x.end_at, status: "scheduled"}));
+  }
+}
+
+/* ---------- reads (same names as the demo store) ---------- */
+const S = GD.store;
+S.mode = "live";
+S.reset = () => {};
+S.session = () => cache.session;
+S.settings = () => cache.settings;
+S.customers = () => cache.customers.slice();
+S.customer = id => cache.customers.find(c => c.id === id) || null;
+S.customerByEmail = email => { email = String(email || "").trim().toLowerCase(); return cache.customers.find(c => (c.email || "").toLowerCase() === email) || null; };
+S.bookings = f => { let b = cache.bookings.slice(); if (f && f.customerId) b = b.filter(x => x.customerId === f.customerId); return b.sort((a, z) => new Date(a.start) - new Date(z.start)); };
+S.bundles = cid => cache.bundles.filter(x => !cid || x.customerId === cid);
+S.memberships = cid => cache.memberships.filter(x => !cid || x.customerId === cid);
+S.busy = exceptId => {
+  if (cache.session && cache.session.role === "owner") return cache.bookings.filter(b => b.id !== exceptId && b.status !== "canceled").map(b => ({start: b.start, end: b.end, status: "scheduled"}));
+  const mine = exceptId && cache.bookings.find(b => b.id === exceptId);
+  return cache.busy.filter(x => !(mine && new Date(x.start).getTime() === new Date(mine.start).getTime() && new Date(x.end).getTime() === new Date(mine.end).getTime()));
+};
+
+/* ---------- friendly errors ---------- */
+const FRIENDLY = [
+  [/booking closed/, "Online booking isn't open yet. Please call or text us to book."],
+  [/time not available/, "Sorry, that time was just taken. Please pick another."],
+  [/too close to change/, "It's less than " + CFG.schedule.cancelNoticeHours + " hours before your clean, so please call or text us to change it."],
+  [/no skips left/, "You've used all your skips this year. You can move this visit instead."],
+  [/not with Ghost Club/, "Clean 3 can't be combined with Ghost Club. Your member rate already saves you more."],
+  [/one bundle per quarter/, "Clean 3 is limited to one bundle every 3 months."],
+  [/already a member/, "You're already a Ghost Club member."],
+  [/custom quote/, "This home size needs a custom quote. Please send us a video."],
+  [/minimum term/, "Ghost Club has a " + CFG.plans.ghostClub.minimumMonths + "-month minimum."],
+  [/bundle not available/, "This bundle can't be used anymore."],
+  [/email not confirmed/, "Please confirm your email first. Check your inbox for the link."],
+  [/JWT|not signed in/, "Please sign in again."],
+  [/Failed to fetch|NetworkError/, "We couldn't reach the server. Check your internet and try again."]
+];
+function friendly(e){
+  const m = (e && (e.message || e.error_description)) || String(e);
+  for (const [re, txt] of FRIENDLY) if (re.test(m)) return new Error(txt);
+  console.error("[GhostDuster]", e);
+  return new Error("Something went wrong. Please try again.");
+}
+const call = async (fn) => { try { return await fn(); } catch(e){ throw friendly(e); } };
+const rpc = (name, args) => call(async () => must(await sb.rpc(name, args)));
+const back = () => location.href.split("#")[0];
+
+/* ---------- actions ---------- */
+GD.api = {
+  signInEmail: (email) => call(async () => {
+    must(await sb.auth.signInWithOtp({email: String(email).trim().toLowerCase(), options: {emailRedirectTo: back(), shouldCreateUser: true}}));
+    return {sent: true};
+  }),
+  signInGoogle: () => call(async () => { must(await sb.auth.signInWithOAuth({provider: "google", options: {redirectTo: back()}})); return {redirecting: true}; }),
+  signOut: () => call(async () => { await sb.auth.signOut(); await refresh(); }),
+
+  book: (o) => call(async () => {
+    const d = o.details || {};
+    const id = must(await sb.rpc("book_clean", {p_start: new Date(o.start).toISOString(), p_service: o.service, p_sqft: Number(o.sqft) || null,
+      p_addons: o.addons || [], p_plan: o.plan, p_freq: o.freq || null,
+      p_details: {name: d.name || "", phone: d.phone || "", address: d.address || "", notes: d.notes == null ? null : d.notes, referral: d.ref || ""},
+      p_bundle: o.bundleId || null}));
+    await refresh();
+    return cache.bookings.find(b => b.id === id) || {id, start: new Date(o.start).toISOString(), end: new Date(o.start).toISOString()};
+  }),
+  reschedule: async (id, start) => { await rpc("reschedule_booking", {p_id: id, p_start: start.toISOString()}); await refresh(); },
+  cancel: async (id) => { const r = await rpc("cancel_booking", {p_id: id}); await refresh(); return r; },
+  cancelMembership: async (id) => { await rpc("cancel_membership", {p_id: id}); await refresh(); },
+  updateProfile: (p) => call(async () => {
+    const row = {}; ["name", "phone", "address", "sqft", "notes"].forEach(k => { if (k in p) row[k] = p[k]; });
+    must(await sb.from("customers").update(row).eq("id", cache.session.customerId)); await refresh();
+  }),
+
+  /* owner */
+  complete: async (id) => { const r = await rpc("complete_booking", {p_id: id}); await refresh(); return r; },
+  markPaid: (id) => call(async () => { must(await sb.from("bookings").update({paid: true}).eq("id", id)); await refresh(); }),
+  move: (id, start) => call(async () => {
+    const b = cache.bookings.find(x => x.id === id); const dur = new Date(b.end) - new Date(b.start);
+    must(await sb.from("bookings").update({start_at: start.toISOString(), end_at: new Date(start.getTime() + dur).toISOString()}).eq("id", id)); await refresh();
+  }),
+  ownerCancel: (id) => call(async () => {
+    const b = cache.bookings.find(x => x.id === id);
+    must(await sb.from("bookings").update({status: "canceled"}).eq("id", id));
+    if (b && b.bundleId){ const bd = cache.bundles.find(x => x.id === b.bundleId); if (bd) must(await sb.from("bundles").update({used: Math.max(0, bd.used - 1)}).eq("id", bd.id)); }
+    await refresh();
+  }),
+  ownerBook: (o) => call(async () => {
+    let cid = o.customerId;
+    if (!cid){
+      const n = o.newCustomer;
+      const row = must(await sb.from("customers").insert({name: n.name, phone: n.phone, email: n.email || null, address: n.address || "", sqft: o.sqft || 0}).select("id").single());
+      cid = row.id;
+    }
+    const c = cache.customers.find(x => x.id === cid) || {address: (o.newCustomer || {}).address || ""};
+    must(await sb.from("bookings").insert({customer_id: cid, service: o.service, sqft: o.sqft, start_at: o.start.toISOString(),
+      end_at: GD.addMin(o.start, o.minutes).toISOString(), price: o.price, plan: "once", paid: false, address: c.address || "", notes: o.notes || ""}));
+    await refresh();
+  }),
+  saveCustomer: (c) => call(async () => {
+    const row = {}; const map = {name: "name", phone: "phone", email: "email", address: "address", sqft: "sqft", notes: "notes"};
+    Object.keys(map).forEach(k => { if (k in c) row[map[k]] = c[k] === "" && k === "email" ? null : c[k]; });
+    must(await sb.from("customers").update(row).eq("id", c.id)); await refresh();
+  }),
+  saveSettings: (s) => call(async () => { must(await sb.from("settings").update({hours: s.hours, blocked: s.blocked || [], booking_open: s.bookingOpen !== false}).eq("id", 1)); await refresh(); })
+};
+
+GD.ready = (async () => {
+  if (!B.url || !B.key) throw new Error("Live mode needs backend.url and backend.key in config.js");
+  if (!window.supabase) await loadScript(base + "js/vendor/supabase-2.119.0.js");
+  sb = window.supabase.createClient(B.url, B.key, {db: {schema: "ghostduster"}, auth: {persistSession: true, detectSessionInUrl: true, flowType: "pkce"}});
+  // Finish an email-link or Google sign-in that just landed back on this page.
+  const code = new URLSearchParams(location.search).get("code");
+  if (code){
+    try { await sb.auth.exchangeCodeForSession(code); } catch(_){ /* already exchanged by detectSessionInUrl */ }
+    const u = new URL(location.href); u.searchParams.delete("code"); history.replaceState(null, "", u.toString());
+  }
+  await refresh();
+  sb.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT") cache.session = null; });
+})();
+})();
