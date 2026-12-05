@@ -74,14 +74,15 @@ if (me) $("acctLink").textContent = "My account";
 /* Jen turns online booking on from her dashboard. Until then, show how to reach her. */
 if (GD.store.settings().bookingOpen === false){
   const biz = (window.GD_CONTENT && window.GD_CONTENT.business) || {};
-  const tel = String(biz.phone || "").replace(/[^\d+]/g, "");
+  const tel = String(biz.phone || "").replace(/[^\d+]/g, ""), who = String(biz.manager || "").split(" ")[0] || "us";
   $("steps").remove(); $("summary").remove();
   $("panel").append(el("div", {class: "done"},
     el("div", {class: "big", text: "👻"}),
     el("h1", {text: "Online booking opens soon"}),
     el("p", {class: "muted", text: "We're putting the finishing touches on online booking. In the meantime, reach out and we'll get you on the calendar."}),
     el("div", {class: "acts"},
-      tel ? el("a", {class: "btn primary", href: "sms:" + tel}, "Text " + biz.phone) : null,
+      tel ? el("a", {class: "btn primary", href: "sms:" + tel}, "💬 Text " + who) : null,
+      tel ? el("a", {class: "btn", href: "tel:" + tel}, "📞 Call " + who) : null,
       tel ? null : el("a", {class: "btn primary", href: "index.html#contact"}, "Send us a message"),
       biz.email ? el("a", {class: "btn", href: "mailto:" + biz.email}, "Email " + biz.email) : null,
       el("a", {class: "btn", href: "account.html"}, "Create your account"),

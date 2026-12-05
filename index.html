@@ -234,7 +234,7 @@
 </main>
 
 <footer class="site">
-  <div class="wrap">© <span id="yr"></span> <span data-biz="name">Ghost Duster</span> · <span data-biz="serviceArea"></span> · <a href="#contact">Contact</a> · <a href="account.html">My account</a> · <a href="privacy.html">Privacy</a> · <a href="admin.html">Owner login</a></div>
+  <div class="wrap">© <span id="yr"></span> <span data-biz="name">Ghost Duster</span> · <span data-biz="serviceArea"></span> · <a href="#contact">Contact</a> · <a href="account.html">My account</a> · <a href="privacy.html">Privacy</a> · <a href="admin.html">Owner login</a><span id="mgrLine" class="fine" hidden><br>Cleaning manager: <span data-biz="manager"></span></span></div>
 </footer>
 
 <dialog class="lb" id="lb" aria-label="Before and after photo">
@@ -271,6 +271,7 @@ const reviews = (Array.isArray(C.testimonials) ? C.testimonials : []).filter(r =
 const digits = s => String(s || "").replace(/[^\d+]/g, "");
 
 document.querySelectorAll("[data-biz]").forEach(n => { n.textContent = biz[n.dataset.biz] || ""; });
+if (biz.manager) $("mgrLine").hidden = false;
 $("tagline").textContent = biz.tagline || "Home and business cleaning.";
 $("yr").textContent = new Date().getFullYear();
 
@@ -500,11 +501,11 @@ function renderReviews(){
 /* ---------- contact ---------- */
 function renderContact(){
   const box = $("contactActs"); box.textContent = "";
-  const ph = digits(biz.phone);
+  const ph = digits(biz.phone), who = String(biz.manager || "").split(" ")[0] || "us";
   const body = encodeURIComponent(`Hi ${biz.name}! I'd like a free quote. Here's a walkthrough video. My space is about ___ sq ft.`);
   if (ph){
-    box.append(el("a", {class: "btn primary", href: `sms:${ph}?&body=${body}`}, "💬 Text us your video"));
-    box.append(el("a", {class: "btn", href: `tel:${ph}`}, "📞 Call " + biz.phone));
+    box.append(el("a", {class: "btn primary", href: `sms:${ph}?&body=${body}`}, "💬 Text " + who));
+    box.append(el("a", {class: "btn", href: `tel:${ph}`}, "📞 Call " + who));
   }
   if (biz.email) box.append(el("a", {class: "btn" + (ph ? "" : " primary"), href: `mailto:${biz.email}?subject=${encodeURIComponent("Free quote request")}&body=${body}`}, "✉️ Email " + biz.email));
   if (!ph) box.append(el("a", {class: "btn" + (biz.email ? "" : " primary"), href: "#contact"}, "💬 Send us a message"));
