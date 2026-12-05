@@ -19,8 +19,9 @@ window.GD_CONTENT = {
     name: "Ghost Duster",
     tagline: "Home and business cleaning that leaves no trace of dust.",   // GUESS: replace with your tagline
     serviceArea: "",                                                    // e.g. "Tucson, Marana and Oro Valley"
-    phone: "",            // e.g. "520-555-0123"  (enables Call and Text buttons)
-    email: ""             // e.g. "hello@ghostduster.com"
+    phone: "(347) 598-3840",  // shown only as Call and Text buttons, never printed on the page
+    manager: "Jen Ervin",     // cleaning manager, mentioned quietly in the footer
+    email: "hello@ghostduster.com"   // goes to Jen's inbox in the owner dashboard
   },
 
   /* ---------- Gallery categories (order = order on the page) ----------

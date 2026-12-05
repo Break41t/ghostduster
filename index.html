@@ -93,6 +93,11 @@
   .cta-box .btn:not(.primary){background:transparent;color:#fff;border-color:#4b4470}
   .cta-box .fine{color:#cfcbe6}
   @media (max-width:760px){.cta-box{grid-template-columns:1fr;padding:24px}}
+  .wrap.narrow{max-width:720px}
+  .contact-form .two{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+  @media (max-width:600px){.contact-form .two{grid-template-columns:1fr}}
+  .contact-form .hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+  .contact-form.sent{text-align:center}
 </style>
 </head>
 <body>
@@ -105,6 +110,7 @@
       <a href="#plans">Plans</a>
       <a href="#gallery">Before &amp; after</a>
       <a href="#reviews">Reviews</a>
+      <a href="#contact">Contact</a>
     </nav>
     <div class="right">
       <a class="btn small hide-xs" href="account.html">Sign in</a>
@@ -199,7 +205,7 @@
           <p>No in-home visit needed.</p>
           <ol>
             <li>Walk through your space with your phone camera (1 to 3 minutes).</li>
-            <li>Text or email us the video with your square feet.</li>
+            <li>Email us the video with your square feet, or send us a message below.</li>
             <li>We send back a personal video quote pointing out exactly what we'll clean.</li>
           </ol>
         </div>
@@ -207,10 +213,28 @@
       </div>
     </div>
   </section>
+
+  <section class="block" id="contact" aria-labelledby="cH">
+    <div class="wrap narrow">
+      <h2 id="cH">Questions? Send us a message</h2>
+      <p class="muted" id="contactLead">We usually reply within a day.</p>
+      <form class="card contact-form" id="contactForm" novalidate>
+        <div class="two">
+          <div><label class="f" for="c_name">Your name</label><input type="text" id="c_name" autocomplete="name" maxlength="200" required></div>
+          <div><label class="f" for="c_email">Your email</label><input type="email" id="c_email" autocomplete="email" maxlength="320" required></div>
+        </div>
+        <label class="f" for="c_msg">Message</label>
+        <textarea id="c_msg" rows="5" maxlength="5000" required placeholder="What would you like cleaned, and roughly how many square feet?"></textarea>
+        <div class="hp" aria-hidden="true"><label for="c_site">Leave this empty</label><input type="text" id="c_site" tabindex="-1" autocomplete="off"></div>
+        <button class="btn primary" type="submit" style="margin-top:14px">Send message</button>
+        <p class="fine" id="c_status" aria-live="polite"></p>
+      </form>
+    </div>
+  </section>
 </main>
 
 <footer class="site">
-  <div class="wrap">© <span id="yr"></span> <span data-biz="name">Ghost Duster</span> · <span data-biz="serviceArea"></span> · <a href="account.html">My account</a> · <a href="privacy.html">Privacy</a> · <a href="admin.html">Owner login</a></div>
+  <div class="wrap">© <span id="yr"></span> <span data-biz="name">Ghost Duster</span> · <span data-biz="serviceArea"></span> · <a href="#contact">Contact</a> · <a href="account.html">My account</a> · <a href="privacy.html">Privacy</a> · <a href="admin.html">Owner login</a><span id="mgrLine" class="fine" hidden><br>Cleaning manager: <span data-biz="manager"></span></span></div>
 </footer>
 
 <dialog class="lb" id="lb" aria-label="Before and after photo">
@@ -247,6 +271,7 @@ const reviews = (Array.isArray(C.testimonials) ? C.testimonials : []).filter(r =
 const digits = s => String(s || "").replace(/[^\d+]/g, "");
 
 document.querySelectorAll("[data-biz]").forEach(n => { n.textContent = biz[n.dataset.biz] || ""; });
+if (biz.manager) $("mgrLine").hidden = false;
 $("tagline").textContent = biz.tagline || "Home and business cleaning.";
 $("yr").textContent = new Date().getFullYear();
 
@@ -476,17 +501,14 @@ function renderReviews(){
 /* ---------- contact ---------- */
 function renderContact(){
   const box = $("contactActs"); box.textContent = "";
-  const ph = digits(biz.phone);
+  const ph = digits(biz.phone), who = String(biz.manager || "").split(" ")[0] || "us";
   const body = encodeURIComponent(`Hi ${biz.name}! I'd like a free quote. Here's a walkthrough video. My space is about ___ sq ft.`);
   if (ph){
-    box.append(el("a", {class: "btn primary", href: `sms:${ph}?&body=${body}`}, "💬 Text us your video"));
-    box.append(el("a", {class: "btn", href: `tel:${ph}`}, "📞 Call " + biz.phone));
+    box.append(el("a", {class: "btn primary", href: `sms:${ph}?&body=${body}`}, "💬 Text " + who));
+    box.append(el("a", {class: "btn", href: `tel:${ph}`}, "📞 Call " + who));
   }
   if (biz.email) box.append(el("a", {class: "btn" + (ph ? "" : " primary"), href: `mailto:${biz.email}?subject=${encodeURIComponent("Free quote request")}&body=${body}`}, "✉️ Email " + biz.email));
-  if (!ph && !biz.email){
-    box.append(el("div", {class: "btn primary", "aria-disabled": "true"}, "Text and call buttons appear here"));
-    box.append(el("p", {class: "fine", text: "Add a phone number or email in content.js."}));
-  }
+  if (!ph) box.append(el("a", {class: "btn" + (biz.email ? "" : " primary"), href: "#contact"}, "💬 Send us a message"));
 }
 
 /* ---------- preview banner: keeps sample content from going live unnoticed ---------- */
@@ -505,7 +527,40 @@ function renderPreview(){
     el("b", {text: "Preview: "}), "this page still has " + issues.join(", ") + ". Replace them in content.js before publishing.")));
 }
 
-renderPrices(); renderChips(); renderGrid(); renderReviews(); renderContact();
+/* ---------- "Send us a message" form -> Jen's inbox ---------- */
+/* Live: post straight to the "mail" edge function (no database library needed on this page). */
+async function sendContact(o){
+  const B = CFG.backend || {};
+  if (B.mode !== "live") return GD.api.sendContact(o);
+  let r;
+  try {
+    r = await fetch(B.url.replace(/\/$/, "") + "/functions/v1/mail/contact", {method: "POST",
+      headers: {"Content-Type": "application/json", apikey: B.key}, body: JSON.stringify(o)});
+  } catch(_){ throw new Error("We couldn't reach the server. Check your internet and try again."); }
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(out.error && r.status < 500 ? out.error : "Something went wrong. Please try again, or email us.");
+  return out;
+}
+function setupContactForm(){
+  const form = $("contactForm"), status = $("c_status");
+  if (biz.email) $("contactLead").append(" Or email ", el("a", {href: "mailto:" + biz.email, text: biz.email}), ".");
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    const name = $("c_name").value.trim(), email = $("c_email").value.trim(), message = $("c_msg").value.trim();
+    status.style.color = "var(--danger)";
+    if (!name){ status.textContent = "Please add your name."; $("c_name").focus(); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ status.textContent = "Please enter a valid email so we can reply."; $("c_email").focus(); return; }
+    if (message.length < 2){ status.textContent = "Please write a short message."; $("c_msg").focus(); return; }
+    status.textContent = "";
+    GD.run(form.querySelector("button[type=submit]"), () => sendContact({name, email, message, website: $("c_site").value})).then(() => {
+      form.classList.add("sent"); form.textContent = "";
+      form.append(el("div", {text: "👻", style: "font-size:40px"}), el("h3", {text: "Thanks, " + name.split(" ")[0] + "!"}),
+        el("p", {class: "muted", text: "Your message is in. We'll reply to " + email + " soon."}));
+    }, () => {});
+  });
+}
+
+renderPrices(); renderChips(); renderGrid(); renderReviews(); renderContact(); setupContactForm();
 if (PUBLIC) renderPublic(); else renderPreview();
 
 /* Public site: hide empty sections and placeholders, and show the launch notice. */
@@ -513,7 +568,6 @@ function renderPublic(){
   const hide = id => { const s = $(id); if (s) s.hidden = true; document.querySelectorAll(`a[href="#${id}"]`).forEach(a => { a.hidden = true; }); };
   if (!gallery.length) hide("gallery");
   if (!reviews.length) hide("reviews");
-  if (!digits(biz.phone) && !biz.email) hide("quote");
   if (!biz.serviceArea) document.querySelectorAll('[data-biz="serviceArea"]').forEach(n => {
     const prev = n.previousSibling;
     if (prev && prev.nodeType === 3) prev.textContent = prev.textContent.replace(/ in $/, "").replace(/ · $/, "");

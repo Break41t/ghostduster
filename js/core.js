@@ -200,7 +200,7 @@ GD.store = {
   session(){ return db().session; },
   signIn(email, role){
     email = String(email || "").trim().toLowerCase();
-    if (role === "owner"){ db().session = {role: "owner", email}; commit(); return db().session; }
+    if (role === "owner"){ db().session = {role: "owner", staffRole: "admin", email}; commit(); return db().session; }
     let cust = db().customers.find(c => c.email.toLowerCase() === email);
     if (!cust){
       cust = {id: GD.uid(), name: "", email, phone: "", address: "", sqft: 0, notes: "", referralCode: email.split("@")[0].replace(/\W/g, "").toUpperCase().slice(0, 8) + "50", points: 0, credit: 0, createdAt: new Date().toISOString()};
@@ -239,8 +239,16 @@ GD.store = {
 
 /* Busy time ranges for the slot picker (customers only ever see these, never other people's bookings). */
 GD.store.busy = function(exceptId){
-  return GD.store.bookings().filter(b => b.id !== exceptId && b.status !== "canceled").map(b => ({start: b.start, end: b.end, status: "scheduled"}));
+  return GD.store.bookings().filter(b => b.id !== exceptId && b.status !== "canceled").map(b => ({start: b.start, end: b.end, status: "scheduled"}))
+    .concat(demoTimeOff.filter(o => !o.cleanerId).map(o => ({start: o.start, end: o.end, status: "off"})));
 };
+/* Demo-only team and time off (kept in memory). */
+const demoTimeOff = [];
+const demoTeam = [{email: "admin@example.com", name: "App admin", role: "admin", joined: true, userId: "u-admin"},
+  {email: "jen@ghostduster.com", name: "Jen Ervin", role: "manager", joined: true, userId: "u-jen"}];
+const demoVideos = {};
+GD.store.timeOff = () => demoTimeOff.slice();
+GD.store.team = () => demoTeam.filter(t => t.joined).map(t => ({userId: t.userId, email: t.email, name: t.name, role: t.role}));
 
 /* ================= actions =================
    Every change goes through GD.api and returns a Promise, so the live (Supabase)
@@ -275,7 +283,7 @@ GD.api = {
       const start = new Date(o.start);
       const free = t => GD.slotsFor(GD.startOfDay(t), dur, st().busy(), st().settings()).some(x => x.getTime() === t.getTime());
       if (!free(start)) fail("Sorry, that time was just taken. Please pick another.");
-      const common = {customerId: cust.id, service: svc, sqft, addons: o.addons || [], notes: cust.notes, address: cust.address,
+      const common = {customerId: cust.id, service: svc, sqft, addons: o.addons || [], notes: cust.notes, address: cust.address, videoPath: bundle ? null : (o.videoPath || null),
         start: start.toISOString(), end: GD.addMin(start, dur).toISOString()};
       const active = st().memberships(cust.id).find(m => m.status === "active");
       if (bundle){
@@ -374,8 +382,29 @@ GD.api = {
       price: o.price, plan: "once", paid: false, address: c.address, notes: o.notes || ""}));
   },
   saveCustomer(c){ return ok(st().upsertCustomer(c)); },
-  saveSettings(s){ st().saveSettings(s); return ok(); }
+  saveSettings(s){ st().saveSettings(s); return ok(); },
+
+  /* walkthrough videos, team and time off (demo: in memory only) */
+  uploadVideo(file){ const p = "demo/" + GD.uid(); demoVideos[p] = URL.createObjectURL(file); return new Promise(r => setTimeout(() => r(p), 400)); },
+  videoUrl(path){ return ok(demoVideos[path] || ""); },
+  addTimeOff(o){ demoTimeOff.push({id: GD.uid(), start: o.start.toISOString(), end: o.end.toISOString(), cleanerId: null, note: o.note || ""}); return ok(); },
+  removeTimeOff(id){ const i = demoTimeOff.findIndex(o => o.id === id); if (i >= 0) demoTimeOff.splice(i, 1); return ok(); },
+  assignCleaner(id, userId){ const b = st().bookings().find(x => x.id === id); if (b) st().updateBooking(id, {cleanerId: userId || null}); return ok(); },
+  teamList(){ return ok(demoTeam.map(t => Object.assign({}, t))); },
+  teamSet(email, role, name){ email = String(email).trim().toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return Promise.reject(new Error("Please enter a valid email."));
+    const t = demoTeam.find(x => x.email === email); if (t){ t.role = role; if (name) t.name = name; } else demoTeam.push({email, name: name || "", role, joined: false, userId: "u-" + GD.uid()}); return ok(); },
+  teamRemove(email){ const i = demoTeam.findIndex(x => x.email === email); if (i >= 0){ if (demoTeam[i].role === "admin" && demoTeam.filter(x => x.role === "admin").length <= 1) return Promise.reject(new Error("There has to be at least one admin.")); demoTeam.splice(i, 1); } return ok(); },
+
+  /* inbox (demo: kept in memory only, nothing is sent) */
+  markMessage(id, patch){ const m = demoMessages.find(x => x.id === id); if (m) Object.assign(m, patch); return ok(); },
+  sendMail(o){ const orig = o.replyTo && demoMessages.find(x => x.id === o.replyTo); demoMessages.unshift({id: GD.uid(), direction: "out", source: "email", contactEmail: o.to, contactName: "", subject: o.subject || (orig ? (/^re:/i.test(orig.subject) ? orig.subject : "Re: " + orig.subject) : "Ghost Duster"), text: o.text, read: true, archived: false, createdAt: new Date().toISOString()}); return ok({ok: true}); },
+  sendContact(o){ demoMessages.unshift({id: GD.uid(), direction: "in", source: "form", contactEmail: o.email, contactName: o.name, subject: "Message from ghostduster.com", text: o.message, read: false, archived: false, createdAt: new Date().toISOString()}); return ok({ok: true}); }
 };
+const demoMessages = [
+  {id: "m1", direction: "in", source: "form", contactEmail: "maria@example.com", contactName: "Maria G.", subject: "Message from ghostduster.com", text: "Hi! Can you add the inside of the fridge next week? (sample)", read: false, archived: false, createdAt: new Date(Date.now() - 3600e3).toISOString()},
+  {id: "m2", direction: "in", source: "email", contactEmail: "host@example.com", contactName: "Sunset Rentals", subject: "Turnover on Friday", text: "Guests leave at 10. Lockbox code is the same. (sample)", read: true, archived: false, createdAt: new Date(Date.now() - 86400e3).toISOString()}
+];
+GD.store.messages = () => demoMessages.slice().sort((a, z) => new Date(z.createdAt) - new Date(a.createdAt));
 
 /* Pages call GD.start(render). Demo mode is ready at once; live mode (js/live.js) loads first. */
 GD.ready = Promise.resolve();
@@ -412,7 +441,7 @@ GD.slotPicker = function(container, opts){
   function render(){
     container.textContent = "";
     const all = openDays();
-    if (!all.length){ container.append(el("div", {class: "empty", text: "No open times in the next " + CFG.schedule.bookAheadDays + " days. Please call or text us."})); return; }
+    if (!all.length){ container.append(el("div", {class: "empty", text: "No open times in the next " + CFG.schedule.bookAheadDays + " days. Please send us a message from the home page."})); return; }
     if (!chosenDay){
       const keep = chosen && all.find(x => GD.dayKey(x.day) === GD.dayKey(chosen));
       chosenDay = keep ? keep.day : all[0].day;

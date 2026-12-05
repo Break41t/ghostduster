@@ -16,6 +16,13 @@
   .signin h1{margin:0 0 6px;font-size:26px}
   .topline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
   .topline h1{margin:0;font-size:24px;flex:1}
+  table.inbox tr.unread b{font-weight:800}
+  table.inbox .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--brand);margin-right:6px;vertical-align:1px}
+  table.inbox .subj{font-weight:600}
+  .thread{max-height:46vh;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:4px 2px 8px}
+  .bubble{max-width:88%;border-radius:14px;padding:10px 12px;background:#f3f1fa}
+  .bubble.out{align-self:flex-end;background:#ece6ff}
+  .bubble .msg{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px}
   .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:18px}
   .stats .card{padding:14px 16px}
   .stats b{display:block;font-size:24px}
@@ -29,6 +36,9 @@
   .daycol h3{margin:0 0 2px;font-size:13px;color:var(--muted);font-weight:600;display:flex;justify-content:space-between}
   .bk{border:0;text-align:left;background:var(--brand-soft);border-left:4px solid var(--brand);border-radius:8px;padding:6px 8px;cursor:pointer;font-size:13px;line-height:1.3;width:100%}
   .bk b{display:block;font-size:13px}
+  .bk.off{background:repeating-linear-gradient(45deg,#f3f1f7,#f3f1f7 6px,#ebe7f2 6px,#ebe7f2 12px);border-left-color:#8a84a3;color:#555}
+  .job{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:14px 16px;margin-bottom:10px;text-align:left;width:100%;border:1px solid var(--line);background:#fff;border-radius:12px;cursor:pointer;font:inherit}
+  .team td,.team th{padding:8px 6px;text-align:left;border-bottom:1px solid var(--line);font-size:14px}
   .bk.club{background:#eaf4ff;border-left-color:#2f7bd8}
   .bk.clean3{background:#fff3e6;border-left-color:#d9822b}
   .bk.completed{background:var(--ok-soft);border-left-color:var(--ok)}
@@ -54,7 +64,7 @@
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="logo" href="index.html"><img class="logo-img" src="img/logo-header.svg" alt="Ghost Duster" width="173" height="36"> <span class="tag gray" style="vertical-align:3px">Owner</span></a>
+    <a class="logo" href="index.html"><img class="logo-img" src="img/logo-header.svg" alt="Ghost Duster" width="173" height="36"> <span class="tag gray" style="vertical-align:3px">Team</span></a>
     <nav class="links"></nav>
     <div class="right"><a class="btn small" href="index.html">View site</a></div>
   </div>
@@ -71,12 +81,12 @@
 const CFG = window.GD_CONFIG, GD = window.GD;
 const {$, el, money} = GD;
 const root = $("root"), dlg = $("dlg");
-let tab = "schedule", weekStart = GD.startOfWeek(new Date()), search = "", winners = null;
+let tab = ["schedule", "inbox", "customers", "raffle", "settings", "team"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "schedule", weekStart = GD.startOfWeek(new Date()), search = "", winners = null;
 
 function openDialog(title, body, foot){
   $("dlgBody").textContent = ""; $("dlgFoot").textContent = "";
   $("dlgBody").append(el("h2", {style: "margin:0 0 12px;font-size:20px", text: title}), body);
-  $("dlgFoot").append(...(foot || []), el("button", {class: "btn", type: "button", onclick: () => dlg.close()}, "Close"));
+  $("dlgFoot").append(...(foot || []).filter(Boolean), el("button", {class: "btn", type: "button", onclick: () => dlg.close()}, "Close"));
   if (!dlg.open) dlg.showModal();
 }
 const custName = id => (GD.store.customer(id) || {}).name || "Unknown customer";
@@ -93,14 +103,14 @@ function renderSignIn(){
   const email = el("input", {type: "email", id: "em", autocomplete: "email", placeholder: "jen@ghostduster.com"});
   const msg = el("p", {class: "fine", "aria-live": "polite"});
   const form = el("form", {class: "card signin"},
-    el("h1", {text: "Owner sign in"}),
-    s && s.role !== "owner" ? el("p", {class: "note", style: "margin:0 0 12px"}, `${s.email} isn't the owner account. `, el("button", {class: "linkbtn", type: "button", onclick: signOut, text: "Sign out"}), " and use Jen's account.")
-      : el("p", {class: "muted", text: "Only Ghost Duster's owner account can open this page."}),
+    el("h1", {text: "Team sign in"}),
+    s && s.role === "customer" ? el("p", {class: "note", style: "margin:0 0 12px"}, `${s.email} isn't on the Ghost Duster team. `, el("button", {class: "linkbtn", type: "button", onclick: signOut, text: "Sign out"}), " and use your team account.")
+      : el("p", {class: "muted", text: "For the Ghost Duster team: admins, managers and cleaners."}),
     el("button", {class: "btn block", type: "button", onclick: e => GD.run(e.currentTarget, () => GD.api.signInGoogle("owner")).then(r => { if (!(r && r.redirecting)) render(); }, () => {})},
       el("span", {"aria-hidden": "true", style: "font-weight:700;color:#4285f4", text: "G"}), " Continue with Google"),
     el("label", {class: "f", for: "em", text: "Or use your email", style: "margin-top:16px"}), email,
     el("button", {class: "btn primary block", type: "submit", style: "margin-top:14px"}, "Email me a sign-in link"), msg,
-    live ? null : el("p", {class: "note", style: "margin-top:14px", text: "Preview: any email signs you in as Jen. The live version only lets the owner's account in."}));
+    live ? null : el("p", {class: "note", style: "margin-top:14px", text: "Preview: any email signs you in as an admin. The live version only lets team accounts in."}));
   form.addEventListener("submit", e => {
     e.preventDefault();
     const v = email.value.trim() || (live ? "" : "jen@ghostduster.com");
@@ -115,21 +125,29 @@ function renderSignIn(){
 /* ---------- shell ---------- */
 function render(){
   const s = GD.store.session();
+  if (s && s.role === "cleaner"){ renderCleaner(s); return; }
   if (!s || s.role !== "owner"){ renderSignIn(); return; }
   root.textContent = "";
   root.append(el("div", {class: "topline"},
-    el("h1", {text: "Hi Jen 👋"}),
+    el("h1", {}, `Hi ${firstName(s)} 👋 `, el("span", {class: "tag gray", style: "vertical-align:4px;font-size:12px", text: s.staffRole === "admin" ? "Admin" : "Manager"})),
     el("button", {class: "btn primary", type: "button", onclick: () => newBooking()}, "+ New booking"),
     el("button", {class: "btn", type: "button", onclick: signOut}, "Sign out")));
   root.append(stats());
   const tabs = el("div", {class: "tabs", role: "tablist"});
-  [["schedule", "Schedule"], ["customers", "Customers"], ["raffle", "Raffle"], ["settings", "Booking & hours"]].forEach(([id, label]) =>
-    tabs.append(el("button", {type: "button", role: "tab", "aria-selected": String(tab === id), onclick: () => { tab = id; render(); }}, label)));
+  const unread = unreadCount();
+  [["schedule", "Schedule"], ["inbox", unread ? `Inbox (${unread})` : "Inbox"], ["customers", "Customers"], ["raffle", "Raffle"], ["settings", "Booking & hours"], ["team", "Team"]].forEach(([id, label]) =>
+    tabs.append(el("button", {type: "button", role: "tab", "aria-selected": String(tab === id), onclick: () => { tab = id; history.replaceState(null, "", "#" + id); render(); }}, label)));
   root.append(tabs);
   const panel = el("div", {role: "tabpanel"});
   root.append(panel);
-  ({schedule: renderSchedule, customers: renderCustomers, raffle: renderRaffle, settings: renderSettings})[tab](panel);
+  ({schedule: renderSchedule, inbox: renderInbox, customers: renderCustomers, raffle: renderRaffle, settings: renderSettings, team: renderTeam})[tab](panel);
 }
+function firstName(s){
+  const me = (GD.store.team ? GD.store.team() : []).find(t => t.email === String(s.email || "").toLowerCase());
+  return (me && me.name ? me.name : String(s.email || "").split("@")[0]).split(/[\s._]/)[0].replace(/^./, c => c.toUpperCase());
+}
+const cleaners = () => (GD.store.team ? GD.store.team() : []).filter(t => t.role === "cleaner");
+const teamName = id => { const t = (GD.store.team ? GD.store.team() : []).find(x => x.userId === id); return t ? (t.name || t.email) : ""; };
 
 function revenueOf(list){ return list.filter(b => b.paid && b.status !== "canceled").reduce((s, b) => s + (b.price || 0), 0); }
 function stats(){
@@ -155,26 +173,63 @@ function renderSchedule(p){
     el("h2", {text: `${weekStart.toLocaleDateString("en-US", {month: "short", day: "numeric"})} – ${we.toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"})}`}),
     el("button", {class: "btn small", type: "button", "aria-label": "Previous week", onclick: () => { weekStart = GD.addDays(weekStart, -7); render(); }}, "‹"),
     el("button", {class: "btn small", type: "button", onclick: () => { weekStart = GD.startOfWeek(new Date()); render(); }}, "This week"),
-    el("button", {class: "btn small", type: "button", "aria-label": "Next week", onclick: () => { weekStart = GD.addDays(weekStart, 7); render(); }}, "›")));
+    el("button", {class: "btn small", type: "button", "aria-label": "Next week", onclick: () => { weekStart = GD.addDays(weekStart, 7); render(); }}, "›"),
+    el("button", {class: "btn small", type: "button", onclick: () => blockTime()}, "⛔ Block time")));
+  const offs = GD.store.timeOff ? GD.store.timeOff() : [];
   const settings = GD.store.settings();
   const all = GD.store.bookings();
   const grid = el("div", {class: "week"});
   for (let i = 0; i < 7; i++){
     const d = GD.addDays(weekStart, i), key = GD.dayKey(d);
     const items = all.filter(b => GD.dayKey(new Date(b.start)) === key);
+    const dayOffs = offs.filter(o => new Date(o.start) < GD.addDays(d, 1) && new Date(o.end) > d);
     const closed = !GD.hoursFor(d, settings) || (settings.blocked || []).includes(key);
-    const col = el("div", {class: "daycol" + (key === GD.dayKey(new Date()) ? " today" : "") + (closed ? " closed" : "") + (items.length ? "" : " empty-day")},
+    const col = el("div", {class: "daycol" + (key === GD.dayKey(new Date()) ? " today" : "") + (closed ? " closed" : "") + (items.length || dayOffs.length ? "" : " empty-day")},
       el("h3", {}, el("span", {text: d.toLocaleDateString("en-US", {weekday: "short", month: "numeric", day: "numeric"})}), closed ? el("span", {text: "Off"}) : null));
+    dayOffs.forEach(o => col.append(el("button", {type: "button", class: "bk off", onclick: () => showTimeOff(o)},
+      el("b", {text: "⛔ " + (o.note || "Blocked")}), offLabel(o, d))));
     items.forEach(b => col.append(el("button", {type: "button", class: "bk " + (b.status === "scheduled" ? b.plan : b.status), onclick: () => showBooking(b.id)},
       el("b", {text: `${GD.fmtTime(new Date(b.start))} ${custName(b.customerId)}`}),
-      `${GD.service(b.service).label} · ${Number(b.sqft).toLocaleString()} sq ft`)));
-    if (!items.length) col.append(el("span", {class: "fine", text: closed ? "" : "No cleans"}));
+      `${GD.service(b.service).label} · ${Number(b.sqft).toLocaleString()} sq ft${b.cleanerId ? " · " + teamName(b.cleanerId) : ""}`)));
+    if (!items.length && !dayOffs.length) col.append(el("span", {class: "fine", text: closed ? "" : "No cleans"}));
     grid.append(col);
   }
   p.append(grid);
   p.append(el("div", {class: "legend"},
-    [["var(--brand)", "One-time"], ["#d9822b", "Clean 3"], ["#2f7bd8", "Ghost Club"], ["var(--ok)", "Done"], ["#bbb", "Canceled"]]
+    [["var(--brand)", "One-time"], ["#d9822b", "Clean 3"], ["#2f7bd8", "Ghost Club"], ["var(--ok)", "Done"], ["#bbb", "Canceled"], ["#8a84a3", "Blocked"]]
       .map(([c, l]) => el("span", {}, el("i", {style: "background:" + c}), l))));
+}
+
+/* ---------- time off ---------- */
+function offLabel(o, day){
+  const s = new Date(o.start), e = new Date(o.end), ds = GD.startOfDay(day), de = GD.addDays(ds, 1);
+  if (s <= ds && e >= de) return "All day";
+  return `${GD.fmtTime(s < ds ? ds : s)} – ${e >= de ? "end of day" : GD.fmtTime(e)}`;
+}
+function blockTime(){
+  const d0 = GD.dayKey(GD.addDays(new Date(), 1));
+  const allDay = el("input", {type: "checkbox", id: "toAll"});
+  const body = el("div", {},
+    el("p", {class: "muted", style: "margin:0", text: "Clients can't book during blocked time. Existing cleans stay put."}),
+    el("div", {class: "row"}, el("div", {}, ...field("toFrom", "From date", "date", d0)), el("div", {}, ...field("toTo", "To date", "date", d0))),
+    el("label", {for: "toAll", style: "display:flex;gap:8px;align-items:center;margin:12px 0 0;font-weight:600"}, allDay, "All day"),
+    el("div", {class: "row", id: "toTimes"}, el("div", {}, ...field("toStart", "From", "time", "12:00")), el("div", {}, ...field("toEnd", "To", "time", "17:00"))),
+    ...field("toNote", "Note (only the team sees it)", "text", "", {placeholder: "e.g. Doctor, vacation, school pickup"}),
+    el("p", {class: "fine", id: "toErr", style: "color:var(--danger)"}));
+  allDay.addEventListener("change", () => $("toTimes").classList.toggle("hidden", allDay.checked));
+  openDialog("Block time", body, [el("button", {class: "btn primary", type: "button", onclick: e => {
+    const f = $("toFrom").value, t = $("toTo").value || f;
+    const start = allDay.checked ? parseLocal(f, "00:00") : parseLocal(f, $("toStart").value);
+    const end = allDay.checked ? (parseLocal(t, "00:00") && GD.addDays(parseLocal(t, "00:00"), 1)) : parseLocal(t, $("toEnd").value);
+    if (!start || !end){ $("toErr").textContent = "Pick the dates" + (allDay.checked ? "." : " and times."); return; }
+    if (end <= start){ $("toErr").textContent = "The end has to be after the start."; return; }
+    act(e.currentTarget, () => GD.api.addTimeOff({start, end, note: $("toNote").value.trim()}), "Time blocked");
+  }}, "Block it")]);
+}
+function showTimeOff(o){
+  const s = new Date(o.start), e = new Date(o.end);
+  openDialog(o.note || "Blocked time", el("p", {text: `${GD.fmtWhen(s)} until ${GD.fmtWhen(e)}. Clients can't book during this time.`}),
+    [el("button", {class: "btn danger", type: "button", onclick: ev => act(ev.currentTarget, () => GD.api.removeTimeOff(o.id), "Unblocked")}, "Remove block")]);
 }
 
 function showBooking(id){
@@ -195,6 +250,15 @@ function showBooking(id){
   row("Status", el("span", {}, el("span", {class: "tag " + (b.status === "completed" ? "ok" : b.status === "canceled" ? "gray" : ""), text: b.status}), " ",
     el("span", {class: "tag " + (b.paid ? "ok" : "warn"), text: b.paid ? "paid" : "not paid"})));
   if (b.notes || c.notes) row("Notes", b.notes || c.notes);
+  if (b.videoPath) row("Walkthrough", el("button", {class: "linkbtn", type: "button", onclick: e => watchVideo(b.videoPath, e.currentTarget)}, "▶ Watch video"));
+  else if (b.plan !== "clean3" || !b.prepaid) row("Walkthrough", el("span", {class: "fine", text: "No video"}));
+  if (cleaners().length){
+    const sel = el("select", {"aria-label": "Assigned cleaner", style: "max-width:240px"}, el("option", {value: "", text: "Not assigned"}),
+      cleaners().map(t => el("option", {value: t.userId, text: t.name || t.email})));
+    sel.value = b.cleanerId || "";
+    sel.addEventListener("change", () => GD.run(sel, () => GD.api.assignCleaner(b.id, sel.value)).then(() => { render(); GD.toast(sel.value ? "Assigned to " + teamName(sel.value) : "Unassigned"); }, () => {}));
+    row("Cleaner", sel);
+  }
   const foot = [];
   if (b.status === "scheduled"){
     foot.push(el("button", {class: "btn ok", type: "button", onclick: e => complete(b, e.currentTarget)}, "✓ Mark done"));
@@ -209,6 +273,14 @@ function showBooking(id){
       [el("button", {class: "btn danger", type: "button", onclick: e => act(e.currentTarget, () => GD.api.ownerCancel(b.id), "Canceled")}, "Yes, cancel")]);
     return true;
   }
+}
+
+function watchVideo(path, btn){
+  GD.run(btn, () => GD.api.videoUrl(path)).then(u => {
+    if (!u) return GD.toast("Video not found");
+    const v = el("video", {src: u, controls: true, autoplay: true, playsinline: true, style: "width:100%;max-height:70vh;border-radius:12px;background:#000"});
+    btn.replaceWith(v);
+  }, () => {});
 }
 
 /* Mark a clean done: payment for members, points, referral credit. */
@@ -301,6 +373,99 @@ function custSummary(c){
   const bundle = GD.store.bundles(c.id).find(b => new Date(b.expiresAt) > now && b.used < b.cleans);
   return {bs, next, spent, member, bundle, done: bs.filter(b => b.status === "completed").length};
 }
+/* ---------- inbox (hello@ghostduster.com) ---------- */
+let showArchived = false;
+const ago = iso => {
+  const d = new Date(iso), s = (Date.now() - d) / 1000;
+  if (s < 60) return "just now"; if (s < 3600) return Math.floor(s / 60) + "m ago"; if (s < 86400) return Math.floor(s / 3600) + "h ago";
+  return d.toLocaleDateString([], {month: "short", day: "numeric"});
+};
+function conversations(){
+  const by = new Map();
+  (GD.store.messages ? GD.store.messages() : []).forEach(m => {
+    const k = m.contactEmail; if (!by.has(k)) by.set(k, []); by.get(k).push(m);
+  });
+  return [...by.entries()].map(([email, list]) => {
+    list.sort((a, z) => new Date(a.createdAt) - new Date(z.createdAt));
+    const last = list[list.length - 1], named = list.find(m => m.contactName);
+    const cust = GD.store.customerByEmail(email);
+    return {email, list, last, name: (cust && cust.name) || (named && named.contactName) || "",
+      unread: list.filter(m => m.direction === "in" && !m.read).length, archived: list.every(m => m.archived)};
+  }).sort((a, z) => new Date(z.last.createdAt) - new Date(a.last.createdAt));
+}
+const unreadCount = () => conversations().filter(c => !c.archived).reduce((n, c) => n + c.unread, 0);
+
+function renderInbox(p){
+  const all = conversations(), list = all.filter(c => c.archived === showArchived);
+  p.append(el("div", {class: "weekbar"},
+    el("button", {class: "btn primary", type: "button", onclick: () => compose()}, "✉️ New email"),
+    el("button", {class: "btn", type: "button", onclick: () => GD.run(null, () => GD.store.reload ? GD.store.reload() : null).then(render)}, "↻ Refresh"),
+    el("span", {class: "fine", text: "Messages to hello@ghostduster.com and from the website's contact form."}),
+    el("button", {class: "linkbtn", type: "button", style: "margin-left:auto", onclick: () => { showArchived = !showArchived; render(); }},
+      showArchived ? "← Back to inbox" : `Archived (${all.filter(c => c.archived).length})`)));
+  if (!list.length){ p.append(el("div", {class: "empty", text: showArchived ? "Nothing archived." : "No messages yet. When someone emails hello@ghostduster.com or uses the website's contact form, it shows up here."})); return; }
+  const t = el("table", {class: "data inbox"}, el("thead", {}, el("tr", {}, el("th", {text: "From"}), el("th", {text: "Message"}), el("th", {text: "When", class: "hide-sm"}))));
+  const tb = el("tbody");
+  list.forEach(c => {
+    const snippet = (c.last.direction === "out" ? "You: " : "") + String(c.last.text || "").replace(/\s+/g, " ").slice(0, 110);
+    const tr = el("tr", {class: "click" + (c.unread ? " unread" : ""), tabindex: "0", onclick: () => openConversation(c.email)},
+      el("td", {}, c.unread ? el("span", {class: "dot", "aria-label": "Unread"}) : null, el("b", {text: c.name || c.email}),
+        c.name ? el("div", {class: "fine", text: c.email}) : null),
+      el("td", {}, el("div", {class: "subj", text: c.last.subject || "(no subject)"}), el("div", {class: "fine", text: snippet}),
+        c.list.some(m => m.source === "form") ? el("span", {class: "tag gray", text: "Website form"}) : null),
+      el("td", {class: "hide-sm", text: ago(c.last.createdAt)}));
+    tr.addEventListener("keydown", e => { if (e.key === "Enter") openConversation(c.email); });
+    tb.append(tr);
+  });
+  t.append(tb); p.append(t);
+}
+
+function openConversation(email){
+  const c = conversations().find(x => x.email === email); if (!c) return;
+  const thread = el("div", {class: "thread"});
+  c.list.forEach(m => thread.append(el("div", {class: "bubble " + (m.direction === "out" ? "out" : "in")},
+    el("div", {class: "fine", text: (m.direction === "out" ? "You" : (m.contactName || m.contactEmail)) + " · " + new Date(m.createdAt).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) + (m.subject ? " · " + m.subject : "")}),
+    el("div", {class: "msg", text: m.text || "(no text)"}))));
+  const lastIn = [...c.list].reverse().find(m => m.direction === "in");
+  const box = el("textarea", {id: "replyText", rows: "5", placeholder: "Write your reply…", maxlength: "20000"});
+  const cust = GD.store.customerByEmail(c.email);
+  const body = el("div", {}, el("p", {class: "fine", style: "margin-top:-6px", text: c.email + (cust ? " · customer" : "")}), thread,
+    el("label", {class: "f", for: "replyText", text: "Reply from hello@ghostduster.com"}), box);
+  openDialog(c.name || c.email, body, [
+    el("button", {class: "btn primary", type: "button", onclick: e => {
+      const text = box.value.trim(); if (!text){ box.focus(); return; }
+      GD.run(e.currentTarget, () => GD.api.sendMail({to: c.email, text, replyTo: lastIn ? lastIn.id : null, subject: lastIn ? "" : (c.last.subject || "Ghost Duster")}))
+        .then(() => { GD.toast("Reply sent"); openConversation(c.email); render(); }, () => {});
+    }}, "Send reply"),
+    el("button", {class: "btn", type: "button", onclick: e => GD.run(e.currentTarget, () => Promise.all(c.list.map(m => GD.api.markMessage(m.id, {archived: !c.archived})))).then(() => { dlg.close(); render(); GD.toast(c.archived ? "Moved back to inbox" : "Archived"); }, () => {})},
+      c.archived ? "Unarchive" : "Archive"),
+    cust ? el("button", {class: "btn", type: "button", onclick: () => showCustomer(cust.id)}, "Customer details") : null].filter(Boolean));
+  thread.scrollTop = thread.scrollHeight;
+  const unread = c.list.filter(m => m.direction === "in" && !m.read);
+  if (unread.length) Promise.all(unread.map(m => GD.api.markMessage(m.id, {read: true}))).then(() => render(), () => {});
+  setTimeout(() => box.focus(), 50);
+}
+
+function compose(to){
+  const toI = el("input", {type: "email", id: "mTo", value: to || "", list: "custEmails", placeholder: "customer@example.com", autocomplete: "off"});
+  const dl = el("datalist", {id: "custEmails"}, ...GD.store.customers().filter(c => c.email).map(c => el("option", {value: c.email, label: c.name})));
+  const subj = el("input", {type: "text", id: "mSubj", maxlength: "300", placeholder: "Subject"});
+  const text = el("textarea", {id: "mText", rows: "7", maxlength: "20000"});
+  const err = el("p", {class: "fine", style: "color:var(--danger)", "aria-live": "assertive"});
+  openDialog("New email from hello@ghostduster.com", el("div", {},
+    el("label", {class: "f", for: "mTo", text: "To"}), toI, dl,
+    el("label", {class: "f", for: "mSubj", text: "Subject"}), subj,
+    el("label", {class: "f", for: "mText", text: "Message"}), text, err), [
+    el("button", {class: "btn primary", type: "button", onclick: e => {
+      const t = toI.value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)){ err.textContent = "Enter a valid email address."; toI.focus(); return; }
+      if (!text.value.trim()){ err.textContent = "Write a message."; text.focus(); return; }
+      GD.run(e.currentTarget, () => GD.api.sendMail({to: t, subject: subj.value.trim() || "Ghost Duster", text: text.value.trim()}))
+        .then(() => { dlg.close(); tab = "inbox"; render(); GD.toast("Email sent"); }, () => {});
+    }}, "Send")]);
+  setTimeout(() => (to ? subj : toI).focus(), 50);
+}
+
 function renderCustomers(p){
   const inp = el("input", {type: "text", placeholder: "Search name, phone, email or address", value: search, "aria-label": "Search customers", style: "max-width:420px"});
   inp.addEventListener("input", () => { search = inp.value; draw(); });
@@ -342,6 +507,7 @@ function showCustomer(id){
       el("li", {text: `${GD.fmtDay(new Date(b.start))} · ${GD.bookingLabel(b)} · ${b.status}${b.prepaid ? "" : " · " + money(b.price || 0)}`}))) : el("p", {class: "fine", text: "No cleans yet."}));
   openDialog(c.name || c.email || "Customer", body, [
     el("button", {class: "btn", type: "button", onclick: () => { dlg.close(); newBooking(c.id); }}, "+ Book"),
+    c.email ? el("button", {class: "btn", type: "button", onclick: () => compose(c.email)}, "✉️ Email") : null,
     el("button", {class: "btn primary", type: "button", onclick: e => act(e.currentTarget,
       () => GD.api.saveCustomer({id: c.id, name: $("cuName").value.trim(), phone: $("cuPhone").value.trim(), email: $("cuEmail").value.trim(), sqft: Number($("cuSq").value) || 0, address: $("cuAddr").value.trim(), notes: $("cuNotes").value.trim()}), "Saved")}, "Save")]);
 }
@@ -407,7 +573,9 @@ function renderSettings(p){
   p.append(el("div", {class: "card pad"},
     el("h3", {style: "margin:0 0 4px", text: "Online booking"}),
     el("label", {for: "bkOpen", style: "display:flex;gap:10px;align-items:center;margin:0 0 6px;font-weight:600"}, openBox, "Customers can book online"),
-    el("p", {class: "fine", style: "margin:0 0 22px", text: "When this is off, the booking page asks customers to call, text or email you instead. You can still add bookings yourself. Press Save at the bottom."}),
+    el("p", {class: "fine", style: "margin:0 0 8px", text: "When this is off, clients see \"Online booking opens soon\" with Call, Text and Email buttons. You can still add bookings yourself. Press Save at the bottom."}),
+    el("p", {style: "margin:0 0 22px"}, el("a", {class: "btn small", href: "book.html", target: "_blank", rel: "noopener"}, "👀 Try booking as a client"),
+      el("span", {class: "fine", text: " Opens the real booking form for the team, even while it's off for clients."})),
     el("h3", {style: "margin:0 0 4px", text: "Working hours"}), el("p", {class: "fine", style: "margin:0 0 12px", text: "Customers can only book inside these hours."}), grid,
     el("h3", {style: "margin:22px 0 4px", text: "Days off"}), el("p", {class: "fine", style: "margin:0 0 10px", text: "Vacations, holidays or busy days. Customers can't book these."}),
     el("div", {style: "display:flex;gap:8px;margin-bottom:10px"}, day, el("button", {class: "btn small", type: "button", onclick: () => { if (day.value && !s.blocked.includes(day.value)){ s.blocked.push(day.value); drawBlocked(); day.value = ""; } }}, "Add day off")),
@@ -418,6 +586,79 @@ function renderSettings(p){
       err.textContent = ""; GD.run(e.currentTarget, () => GD.api.saveSettings(s)).then(() => GD.toast("Saved"), () => {});
     }}, "Save"))));
   drawBlocked();
+}
+
+/* ---------- team ---------- */
+function renderTeam(p){
+  const s = GD.store.session(), isAdmin = s.staffRole === "admin";
+  const box = el("div", {class: "card pad"});
+  p.append(box);
+  box.append(el("h3", {style: "margin:0 0 4px", text: "Team"}),
+    el("p", {class: "fine", style: "margin:0 0 12px", text: "People sign in with Google or an email link using the address listed here. " +
+      "Admins run the app. Managers run the cleaning business. Cleaners only see the jobs assigned to them." + (isAdmin ? "" : " Only an admin can add managers or admins.")}));
+  const list = el("div", {style: "overflow-x:auto"}, el("p", {class: "fine", text: "Loading…"}));
+  box.append(list);
+  const em = el("input", {type: "email", id: "tmEmail", placeholder: "name@example.com", autocomplete: "off"});
+  const nm = el("input", {type: "text", id: "tmName", placeholder: "First and last name"});
+  const rl = el("select", {id: "tmRole"}, [["cleaner", "Cleaner"], ["manager", "Manager"], ["admin", "Admin"]].filter(([r]) => isAdmin || r === "cleaner").map(([v, t]) => el("option", {value: v, text: t})));
+  const err = el("p", {class: "fine", style: "color:var(--danger)"});
+  box.append(el("h3", {style: "margin:22px 0 4px", text: "Add someone"}),
+    el("div", {class: "row stack-xs"}, el("div", {}, el("label", {class: "f", for: "tmName", text: "Name"}), nm), el("div", {}, el("label", {class: "f", for: "tmEmail", text: "Sign-in email"}), em),
+      el("div", {style: "flex:0 0 160px"}, el("label", {class: "f", for: "tmRole", text: "Role"}), rl)),
+    err, el("div", {class: "acts"}, el("button", {class: "btn primary", type: "button", onclick: e => {
+      const v = em.value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)){ err.textContent = "Please enter a valid email."; em.focus(); return; }
+      err.textContent = "";
+      GD.run(e.currentTarget, () => GD.api.teamSet(v, rl.value, nm.value.trim())).then(() => { GD.toast("Added. They get access the first time they sign in."); render(); }, () => {});
+    }}, "Add to team")));
+  GD.api.teamList().then(rows => {
+    list.textContent = "";
+    const t = el("table", {class: "team", style: "width:100%;border-collapse:collapse"}, el("tr", {}, el("th", {text: "Name"}), el("th", {text: "Email"}), el("th", {text: "Role"}), el("th", {text: "Status"}), el("th", {text: ""})));
+    rows.forEach(r => {
+      const canEdit = isAdmin || r.role === "cleaner";
+      const me = r.email === String(s.email || "").toLowerCase();
+      t.append(el("tr", {}, el("td", {text: r.name || "—"}), el("td", {text: r.email}), el("td", {text: r.role[0].toUpperCase() + r.role.slice(1)}),
+        el("td", {}, el("span", {class: "tag " + (r.joined ? "ok" : "warn"), text: r.joined ? "Signed in" : "Invited"})),
+        el("td", {}, canEdit && !me ? el("button", {class: "btn small danger", type: "button", onclick: e => {
+          openDialog("Remove " + (r.name || r.email) + "?", el("p", {text: "They lose access right away. Their past jobs stay on the calendar."}),
+            [el("button", {class: "btn danger", type: "button", onclick: ev => act(ev.currentTarget, () => GD.api.teamRemove(r.email), "Removed")}, "Yes, remove")]);
+        }}, "Remove") : null)));
+    });
+    list.append(t);
+  }, e => { list.textContent = ""; list.append(el("p", {class: "fine", style: "color:var(--danger)", text: e.message})); });
+}
+
+/* ---------- cleaner view: only their own jobs ---------- */
+function renderCleaner(s){
+  root.textContent = "";
+  root.append(el("div", {class: "topline"}, el("h1", {}, `Hi ${firstName(s)} 👋 `, el("span", {class: "tag gray", style: "vertical-align:4px;font-size:12px", text: "Cleaner"})),
+    el("button", {class: "btn", type: "button", onclick: signOut}, "Sign out")));
+  const now = GD.startOfDay(new Date());
+  const jobs = GD.store.bookings().filter(b => b.status !== "canceled" && new Date(b.end) >= now);
+  root.append(el("h2", {style: "font-size:18px", text: "Your upcoming jobs"}));
+  if (!jobs.length) root.append(el("p", {class: "muted", text: "No jobs assigned to you yet. Jen will assign them from the schedule."}));
+  jobs.forEach(b => {
+    const c = GD.store.customer(b.customerId) || {};
+    root.append(el("button", {type: "button", class: "job", onclick: () => showJob(b)},
+      el("span", {}, el("b", {text: `${GD.fmtLong(new Date(b.start))}, ${GD.fmtTime(new Date(b.start))}`}), el("br"),
+        el("span", {class: "fine", text: `${GD.service(b.service).label} · ${Number(b.sqft).toLocaleString()} sq ft · ${b.address || c.address || ""}`})),
+      el("span", {text: "›"})));
+  });
+}
+function showJob(b){
+  const c = GD.store.customer(b.customerId) || {};
+  const tel = String(c.phone || "").replace(/[^\d+]/g, ""), addr = b.address || c.address || "";
+  const kv = el("dl", {class: "kv"});
+  const row = (k, v) => kv.append(el("dt", {text: k}), el("dd", {}, v));
+  row("When", `${GD.fmtLong(new Date(b.start))}, ${GD.fmtTime(new Date(b.start))} – ${GD.fmtTime(new Date(b.end))}`);
+  row("Customer", c.name || "—");
+  row("Phone", tel ? el("span", {}, el("a", {href: "tel:" + tel, text: "Call"}), " · ", el("a", {href: "sms:" + tel, text: "Text"})) : "—");
+  row("Address", addr ? el("a", {href: "https://maps.google.com/?q=" + encodeURIComponent(addr), target: "_blank", rel: "noopener", text: addr}) : "—");
+  row("Clean", `${GD.bookingLabel(b)} · ${Number(b.sqft).toLocaleString()} sq ft`);
+  if ((b.addons || []).length) row("Add-ons", b.addons.map(a => (GD.addon(a) || {label: a}).label).join(", "));
+  if (b.notes || c.notes) row("Notes", b.notes || c.notes);
+  if (b.videoPath) row("Walkthrough", el("button", {class: "linkbtn", type: "button", onclick: e => watchVideo(b.videoPath, e.currentTarget)}, "▶ Watch video"));
+  openDialog(c.name || "Job", kv, []);
 }
 
 /* Run an owner action from a dialog button, then close and redraw. Errors show as a toast and keep the dialog open. */

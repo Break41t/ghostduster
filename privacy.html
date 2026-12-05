@@ -84,7 +84,11 @@ document.getElementById("yr").textContent = new Date().getFullYear();
   if (!b.email && !b.phone) return;
   var p = document.getElementById("contactLine"); p.textContent = "Questions or requests? ";
   if (b.email){ var a = document.createElement("a"); a.href = "mailto:" + b.email; a.textContent = b.email; p.append("Email ", a); }
-  if (b.phone){ p.append((b.email ? " or call or text " : "Call or text ") + b.phone); }
+  if (b.phone){
+    var t = String(b.phone).replace(/[^\d+]/g, ""), c = document.createElement("a"), s = document.createElement("a");
+    c.href = "tel:" + t; c.textContent = "call"; s.href = "sms:" + t; s.textContent = "text";
+    p.append(b.email ? " or " : "", c, " or ", s, " us");
+  }
   p.append(".");
 })();
 </script>
