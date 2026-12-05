@@ -227,6 +227,7 @@ grant execute on function ghostduster.busy_times(timestamptz, timestamptz) to an
 
 alter table ghostduster.settings add column if not exists timezone text not null default 'America/Phoenix';  -- GUESS: Jen's time zone
 alter table ghostduster.settings add column if not exists require_payment boolean not null default false;   -- true once Stripe is connected
+alter table ghostduster.settings add column if not exists booking_open boolean not null default false;     -- Jen turns online booking on from her dashboard
 alter table ghostduster.settings add column if not exists calendar_token uuid not null default gen_random_uuid(); -- secret for Jen's calendar feed
 alter table ghostduster.settings add column if not exists rules jsonb not null default '{
   "pricing": {"generalPer1000":100,"deepPer1000":200,"minimum":120,"largeHomeOver":3000,"largeHomeFee":50,"customQuoteOver":4000,"moveMultiplier":1.25},
@@ -314,6 +315,7 @@ declare
   bk uuid; f jsonb; t timestamptz; ref text;
 begin
   select * into st from ghostduster.settings where id = 1;
+  if not st.booking_open then raise exception 'booking closed'; end if;
   perform set_config('ghostduster.trusted', 'on', true);  -- allow setting referred_by (guard trigger)
   if p_plan not in ('once','clean3','club') then raise exception 'unknown plan'; end if;
   if exists (select 1 from unnest(coalesce(p_addons,'{}')) a where not (r->'addons' ? a)) then raise exception 'unknown add-on'; end if;
@@ -465,5 +467,5 @@ grant execute on function ghostduster.book_clean(timestamptz, text, int, text[],
 -- The settings row (including rules) is readable by the site; the calendar token is not.
 -- Note: because of column grants, the site must select named columns, not *.
 revoke select on ghostduster.settings from anon, authenticated;
-grant select (id, hours, blocked, timezone, require_payment, rules) on ghostduster.settings to anon, authenticated;
-grant update (hours, blocked, timezone) on ghostduster.settings to authenticated;
+grant select (id, hours, blocked, timezone, require_payment, booking_open, rules) on ghostduster.settings to anon, authenticated;
+grant update (hours, blocked, timezone, booking_open) on ghostduster.settings to authenticated;

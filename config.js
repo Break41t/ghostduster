@@ -10,8 +10,16 @@ window.GD_CONFIG = {
      mode "demo": pretend data saved only in this browser (no sign-up needed).
      mode "live": real accounts and bookings in Ghost Duster's own Supabase project (schema "ghostduster").
      The publishable key is meant to be public. Never put a secret key here. */
+  /* ---------- Public site ----------
+     public: true hides sample photos/reviews and placeholders on the home page.
+     notice: a thin bar across the top of the home page (set to null to remove). */
+  site: {
+    public: true,
+    notice: { text: "Online booking opens soon. Create your account now and be first in line.", link: { href: "account.html", text: "Create account" } }
+  },
+
   backend: {
-    mode: "demo",
+    mode: "live",
     url: "https://ztgejevrubcsfzpmsbva.supabase.co",
     key: "sb_publishable_5Zw21zxv_irVzHv7GEtoSA_ICltJwik"
   },

@@ -1,4 +1,5 @@
 /* Ghost Duster shared styles (matches the video quote tool) */
+[hidden]{display:none !important}
 :root{
   --bg:#f6f5fb; --card:#fff; --ink:#1d1b2f; --muted:#6b6880; --line:#e4e2ee;
   --brand:#6c4ce0; --brand-dark:#5b3dd0; --brand-soft:#efeafe; --brand-ink:#fff;

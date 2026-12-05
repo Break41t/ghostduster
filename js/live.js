@@ -44,9 +44,9 @@ function applyRules(rules){
 const must = ({data, error}) => { if (error) throw error; return data; };
 
 async function refresh(){
-  const st = must(await sb.from("settings").select("id,hours,blocked,timezone,require_payment,rules").eq("id", 1).single());
+  const st = must(await sb.from("settings").select("id,hours,blocked,timezone,require_payment,booking_open,rules").eq("id", 1).single());
   applyRules(st.rules);
-  cache.settings = {hours: st.hours, blocked: st.blocked || [], timezone: st.timezone, requirePayment: st.require_payment};
+  cache.settings = {hours: st.hours, blocked: st.blocked || [], timezone: st.timezone, requirePayment: st.require_payment, bookingOpen: !!st.booking_open};
   CFG.schedule.hours = st.hours;
 
   const {data: {session}} = await sb.auth.getSession();
@@ -107,6 +107,7 @@ S.busy = exceptId => {
 
 /* ---------- friendly errors ---------- */
 const FRIENDLY = [
+  [/booking closed/, "Online booking isn't open yet. Please call or text us to book."],
   [/time not available/, "Sorry, that time was just taken. Please pick another."],
   [/too close to change/, "It's less than " + CFG.schedule.cancelNoticeHours + " hours before your clean, so please call or text us to change it."],
   [/no skips left/, "You've used all your skips this year. You can move this visit instead."],
@@ -186,7 +187,7 @@ GD.api = {
     Object.keys(map).forEach(k => { if (k in c) row[map[k]] = c[k] === "" && k === "email" ? null : c[k]; });
     must(await sb.from("customers").update(row).eq("id", c.id)); await refresh();
   }),
-  saveSettings: (s) => call(async () => { must(await sb.from("settings").update({hours: s.hours, blocked: s.blocked || []}).eq("id", 1)); await refresh(); })
+  saveSettings: (s) => call(async () => { must(await sb.from("settings").update({hours: s.hours, blocked: s.blocked || [], booking_open: s.bookingOpen !== false}).eq("id", 1)); await refresh(); })
 };
 
 GD.ready = (async () => {

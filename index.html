@@ -118,7 +118,7 @@
     <div class="wrap">
       <div>
       <h1 id="tagline"></h1>
-      <p>Homes, rentals and businesses in <span data-biz="serviceArea"></span>. Upfront prices by square foot, real before and after photos, and online booking in about a minute.</p>
+      <p>Homes, rentals and businesses in <span data-biz="serviceArea"></span>. Upfront prices by square foot, so you know the cost before we arrive.</p>
       <div class="ctas">
         <a class="btn primary" href="book.html">Book a clean</a>
         <a class="btn" href="#prices">See prices</a>
@@ -210,7 +210,7 @@
 </main>
 
 <footer class="site">
-  <div class="wrap">© <span id="yr"></span> <span data-biz="name">Ghost Duster</span> · <span data-biz="serviceArea"></span> · <a href="account.html">My account</a> · <a href="admin.html">Owner login</a></div>
+  <div class="wrap">© <span id="yr"></span> <span data-biz="name">Ghost Duster</span> · <span data-biz="serviceArea"></span> · <a href="account.html">My account</a> · <a href="privacy.html">Privacy</a> · <a href="admin.html">Owner login</a></div>
 </footer>
 
 <dialog class="lb" id="lb" aria-label="Before and after photo">
@@ -240,8 +240,10 @@ const biz = Object.assign({name: "Ghost Duster", tagline: "", serviceArea: "", p
 const P = CFG.pricing;
 const cats = Array.isArray(C.categories) ? C.categories : [];
 const catById = Object.fromEntries(cats.map(c => [c.id, c]));
-const gallery = (Array.isArray(C.gallery) ? C.gallery : []).filter(g => g && catById[g.category]);
-const reviews = Array.isArray(C.testimonials) ? C.testimonials : [];
+/* On the public site, sample photos and reviews are never shown. */
+const PUBLIC = !!(CFG.site && CFG.site.public);
+const gallery = (Array.isArray(C.gallery) ? C.gallery : []).filter(g => g && catById[g.category] && !(PUBLIC && g.sample));
+const reviews = (Array.isArray(C.testimonials) ? C.testimonials : []).filter(r => r && !(PUBLIC && r.sample));
 const digits = s => String(s || "").replace(/[^\d+]/g, "");
 
 document.querySelectorAll("[data-biz]").forEach(n => { n.textContent = biz[n.dataset.biz] || ""; });
@@ -257,7 +259,7 @@ function renderPrices(){
   const box = $("svcCards"); box.textContent = "";
   if (t.ok && t.n > P.customQuoteOver){
     box.append(el("div", {class: "note"}, `Homes over ${P.customQuoteOver.toLocaleString()} sq ft get a custom quote so we can price them fairly. `,
-      el("a", {href: "#quote", text: "Send us a quick video"}), " and we'll reply with your price."));
+      ...(digits(biz.phone) || biz.email ? [el("a", {href: "#quote", text: "Send us a quick video"}), " and we'll reply with your price."] : ["Custom quotes by video are coming soon."])));
     renderPlans(); return;
   }
   if (t.raw !== "" && !t.ok) box.append(el("div", {class: "note", style: "grid-column:1/-1", text: "Please enter your square feet as a number, like 1200."}));
@@ -503,7 +505,24 @@ function renderPreview(){
     el("b", {text: "Preview: "}), "this page still has " + issues.join(", ") + ". Replace them in content.js before publishing.")));
 }
 
-renderPrices(); renderChips(); renderGrid(); renderReviews(); renderContact(); renderPreview();
+renderPrices(); renderChips(); renderGrid(); renderReviews(); renderContact();
+if (PUBLIC) renderPublic(); else renderPreview();
+
+/* Public site: hide empty sections and placeholders, and show the launch notice. */
+function renderPublic(){
+  const hide = id => { const s = $(id); if (s) s.hidden = true; document.querySelectorAll(`a[href="#${id}"]`).forEach(a => { a.hidden = true; }); };
+  if (!gallery.length) hide("gallery");
+  if (!reviews.length) hide("reviews");
+  if (!digits(biz.phone) && !biz.email) hide("quote");
+  if (!biz.serviceArea) document.querySelectorAll('[data-biz="serviceArea"]').forEach(n => {
+    const prev = n.previousSibling;
+    if (prev && prev.nodeType === 3) prev.textContent = prev.textContent.replace(/ in $/, "").replace(/ · $/, "");
+    n.remove();
+  });
+  const note = CFG.site.notice;
+  if (note) document.body.prepend(el("div", {class: "preview-bar", role: "status"}, el("div", {class: "wrap"}, note.text + " ",
+    note.link ? el("a", {href: note.link.href, text: note.link.text}) : null)));
+}
 fromHash();
 window.addEventListener("hashchange", fromHash);
 })();

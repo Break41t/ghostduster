@@ -18,7 +18,7 @@ window.GD_CONTENT = {
   business: {
     name: "Ghost Duster",
     tagline: "Home and business cleaning that leaves no trace of dust.",   // GUESS: replace with your tagline
-    serviceArea: "Your city and nearby areas",                          // e.g. "Tucson, Marana and Oro Valley"
+    serviceArea: "",                                                    // e.g. "Tucson, Marana and Oro Valley"
     phone: "",            // e.g. "520-555-0123"  (enables Call and Text buttons)
     email: ""             // e.g. "hello@ghostduster.com"
   },

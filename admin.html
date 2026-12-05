@@ -123,7 +123,7 @@ function render(){
     el("button", {class: "btn", type: "button", onclick: signOut}, "Sign out")));
   root.append(stats());
   const tabs = el("div", {class: "tabs", role: "tablist"});
-  [["schedule", "Schedule"], ["customers", "Customers"], ["raffle", "Raffle"], ["settings", "Hours & days off"]].forEach(([id, label]) =>
+  [["schedule", "Schedule"], ["customers", "Customers"], ["raffle", "Raffle"], ["settings", "Booking & hours"]].forEach(([id, label]) =>
     tabs.append(el("button", {type: "button", role: "tab", "aria-selected": String(tab === id), onclick: () => { tab = id; render(); }}, label)));
   root.append(tabs);
   const panel = el("div", {role: "tabpanel"});
@@ -402,7 +402,12 @@ function renderSettings(p){
   };
   const day = el("input", {type: "date", "aria-label": "Day off", style: "max-width:200px"});
   const err = el("p", {class: "fine", style: "color:var(--danger)"});
+  const openBox = el("input", {type: "checkbox", id: "bkOpen", checked: s.bookingOpen !== false});
+  openBox.addEventListener("change", () => { s.bookingOpen = openBox.checked; });
   p.append(el("div", {class: "card pad"},
+    el("h3", {style: "margin:0 0 4px", text: "Online booking"}),
+    el("label", {for: "bkOpen", style: "display:flex;gap:10px;align-items:center;margin:0 0 6px;font-weight:600"}, openBox, "Customers can book online"),
+    el("p", {class: "fine", style: "margin:0 0 22px", text: "When this is off, the booking page asks customers to call, text or email you instead. You can still add bookings yourself. Press Save at the bottom."}),
     el("h3", {style: "margin:0 0 4px", text: "Working hours"}), el("p", {class: "fine", style: "margin:0 0 12px", text: "Customers can only book inside these hours."}), grid,
     el("h3", {style: "margin:22px 0 4px", text: "Days off"}), el("p", {class: "fine", style: "margin:0 0 10px", text: "Vacations, holidays or busy days. Customers can't book these."}),
     el("div", {style: "display:flex;gap:8px;margin-bottom:10px"}, day, el("button", {class: "btn small", type: "button", onclick: () => { if (day.value && !s.blocked.includes(day.value)){ s.blocked.push(day.value); drawBlocked(); day.value = ""; } }}, "Add day off")),
@@ -410,8 +415,8 @@ function renderSettings(p){
     el("div", {class: "acts"}, el("button", {class: "btn primary", type: "button", onclick: e => {
       const bad = Object.entries(s.hours).find(([, h]) => h && h[0] >= h[1]);
       if (bad){ err.textContent = `${names[bad[0]]}: the end time must be after the start time.`; return; }
-      err.textContent = ""; GD.run(e.currentTarget, () => GD.api.saveSettings(s)).then(() => GD.toast("Hours saved"), () => {});
-    }}, "Save hours"))));
+      err.textContent = ""; GD.run(e.currentTarget, () => GD.api.saveSettings(s)).then(() => GD.toast("Saved"), () => {});
+    }}, "Save"))));
   drawBlocked();
 }
 
