@@ -178,6 +178,27 @@ GD.api = {
     return {sent: true};
   }),
   signInGoogle: () => call(async () => { must(await sb.auth.signInWithOAuth({provider: "google", options: {redirectTo: back()}})); return {redirecting: true}; }),
+  /* Google's own button (Google Identity Services). The sign-in screen then names ghostduster.com.
+     Needs backend.googleClientId; without it the page keeps the redirect button. */
+  renderGoogle: async (box, o) => {
+    if (!B.googleClientId) throw new Error("no Google client id");
+    if (!(window.google && google.accounts && google.accounts.id)) await loadScript("https://accounts.google.com/gsi/client");
+    const raw = Array.from(crypto.getRandomValues(new Uint8Array(24)), x => x.toString(16).padStart(2, "0")).join("");
+    const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw))), x => x.toString(16).padStart(2, "0")).join("");
+    google.accounts.id.initialize({client_id: B.googleClientId, nonce: hash, use_fedcm_for_button: true, ux_mode: "popup", context: "signin",
+      callback: async (resp) => {
+        if (o.before) o.before();
+        GD.toast("Signing you in\u2026", 1500);
+        try { must(await sb.auth.signInWithIdToken({provider: "google", token: resp.credential, nonce: raw})); await refresh(); }
+        catch(e){ GD.toast(friendly(e).message, 4500); return; }
+        if (o.done) o.done();
+      }});
+    const slot = document.createElement("div");
+    box.textContent = ""; box.append(slot);
+    const w = Math.max(200, Math.min(400, Math.round(box.getBoundingClientRect().width) || 320));
+    google.accounts.id.renderButton(slot, {type: "standard", theme: "outline", size: "large", text: "continue_with", shape: "pill", logo_alignment: "center", width: w});
+  },
+  logViewAs: (kind, id, label) => call(async () => { const r = await sb.rpc("log_view_as", {p_kind: kind, p_target: id, p_label: label || ""}); if (r.error) console.warn("[GhostDuster] view-as log:", r.error.message); }),
   signOut: () => call(async () => { await sb.auth.signOut(); await refresh(); }),
 
   book: (o) => call(async () => {

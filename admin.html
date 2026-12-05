@@ -106,8 +106,7 @@ function renderSignIn(){
     el("h1", {text: "Team sign in"}),
     s && s.role === "customer" ? el("p", {class: "note", style: "margin:0 0 12px"}, `${s.email} isn't on the Ghost Duster team. `, el("button", {class: "linkbtn", type: "button", onclick: signOut, text: "Sign out"}), " and use your team account.")
       : el("p", {class: "muted", text: "For the Ghost Duster team: admins, managers and cleaners."}),
-    el("button", {class: "btn block", type: "button", onclick: e => GD.run(e.currentTarget, () => GD.api.signInGoogle("owner")).then(r => { if (!(r && r.redirecting)) render(); }, () => {})},
-      el("span", {"aria-hidden": "true", style: "font-weight:700;color:#4285f4", text: "G"}), " Continue with Google"),
+    GD.googleButton({role: "owner", done: render}),
     el("label", {class: "f", for: "em", text: "Or use your email", style: "margin-top:16px"}), email,
     el("button", {class: "btn primary block", type: "submit", style: "margin-top:14px"}, "Email me a sign-in link"), msg,
     live ? null : el("p", {class: "note", style: "margin-top:14px", text: "Preview: any email signs you in as an admin. The live version only lets team accounts in."}));
@@ -131,6 +130,7 @@ function render(){
   root.append(el("div", {class: "topline"},
     el("h1", {}, `Hi ${firstName(s)} 👋 `, el("span", {class: "tag gray", style: "vertical-align:4px;font-size:12px", text: s.staffRole === "admin" ? "Admin" : "Manager"})),
     el("button", {class: "btn primary", type: "button", onclick: () => newBooking()}, "+ New booking"),
+    s.staffRole === "admin" && !GD.viewAs.active() ? el("button", {class: "btn", type: "button", onclick: () => viewAsDialog()}, "👀 View as") : null,
     el("button", {class: "btn", type: "button", onclick: signOut}, "Sign out")));
   root.append(stats());
   const tabs = el("div", {class: "tabs", role: "tablist"});
@@ -507,6 +507,7 @@ function showCustomer(id){
       el("li", {text: `${GD.fmtDay(new Date(b.start))} · ${GD.bookingLabel(b)} · ${b.status}${b.prepaid ? "" : " · " + money(b.price || 0)}`}))) : el("p", {class: "fine", text: "No cleans yet."}));
   openDialog(c.name || c.email || "Customer", body, [
     el("button", {class: "btn", type: "button", onclick: () => { dlg.close(); newBooking(c.id); }}, "+ Book"),
+    GD.store.session().staffRole === "admin" ? el("button", {class: "btn", type: "button", onclick: e => GD.run(e.currentTarget, () => GD.viewAs.start(custView(c))).catch(() => {})}, "👀 View as") : null,
     c.email ? el("button", {class: "btn", type: "button", onclick: () => compose(c.email)}, "✉️ Email") : null,
     el("button", {class: "btn primary", type: "button", onclick: e => act(e.currentTarget,
       () => GD.api.saveCustomer({id: c.id, name: $("cuName").value.trim(), phone: $("cuPhone").value.trim(), email: $("cuEmail").value.trim(), sqft: Number($("cuSq").value) || 0, address: $("cuAddr").value.trim(), notes: $("cuNotes").value.trim()}), "Saved")}, "Save")]);
@@ -626,6 +627,29 @@ function renderTeam(p){
     });
     list.append(t);
   }, e => { list.textContent = ""; list.append(el("p", {class: "fine", style: "color:var(--danger)", text: e.message})); });
+}
+
+/* ---------- view as (admins): see the site the way someone else does, view only ---------- */
+const custView = c => ({kind: "customer", id: c.id, label: c.name || c.email || "Customer", email: c.email || "", userId: c.userId || null});
+function viewAsDialog(){
+  const me = GD.store.session();
+  const team = (GD.store.team ? GD.store.team() : []).filter(t => t.email !== String(me.email || "").toLowerCase() && t.role !== "admin");
+  const custs = GD.store.customers().slice().sort((a, b) => String(a.name || a.email).localeCompare(String(b.name || b.email)));
+  const pick = el("div", {class: "pick"});
+  const opt = (label, sub, v) => el("button", {type: "button", class: "job", onclick: e => GD.run(e.currentTarget, () => GD.viewAs.start(v)).catch(() => {})},
+    el("span", {}, el("b", {text: label}), sub ? el("span", {class: "fine", text: " \u00b7 " + sub}) : null), el("span", {text: "\u203a"}));
+  team.forEach(t => pick.append(opt(t.name || t.email, t.role === "manager" ? "Manager" : "Cleaner", {kind: t.role === "manager" ? "manager" : "cleaner", id: t.userId, label: t.name || t.email, email: t.email})));
+  pick.append(opt("A visitor", "not signed in", {kind: "visitor", id: null, label: "a visitor (not signed in)"}));
+  const q = el("input", {type: "text", placeholder: "Search customers", "aria-label": "Search customers"});
+  const list = el("div");
+  const draw = () => { list.textContent = ""; const t = q.value.trim().toLowerCase();
+    const hits = custs.filter(c => !t || [c.name, c.email, c.phone].some(x => String(x || "").toLowerCase().includes(t))).slice(0, 30);
+    if (!hits.length) list.append(el("p", {class: "fine", text: custs.length ? "No customers match." : "No customers yet."}));
+    hits.forEach(c => list.append(opt(c.name || c.email, c.email || c.phone || "", custView(c)))); };
+  q.addEventListener("input", draw); draw();
+  openDialog("View as", el("div", {},
+    el("p", {class: "muted", style: "margin-top:0", text: "See the site exactly as they do. It's view only: nothing can be changed or sent until you exit. Each view is logged."}),
+    pick, el("h3", {style: "font-size:15px;margin:16px 0 6px", text: "A customer"}), q, list), []);
 }
 
 /* ---------- cleaner view: only their own jobs ---------- */

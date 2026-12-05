@@ -255,8 +255,7 @@ function stepDetails(p){
     const em = el("input", {type: "email", id: "si_email", autocomplete: "email", placeholder: "you@example.com", value: st.d.email || ""});
     const msg = el("p", {class: "fine", "aria-live": "polite"});
     p.append(el("p", {class: "muted", text: "Sign in so you can manage your cleans later. No password needed."}),
-      el("button", {type: "button", class: "btn block", style: "margin-top:6px", onclick: e => { saveDraft(); GD.run(e.currentTarget, () => GD.api.signInGoogle()).catch(() => {}); }},
-        el("span", {"aria-hidden": "true", style: "font-weight:700;color:#4285f4", text: "G"}), "Continue with Google"),
+      el("div", {style: "margin-top:6px"}, GD.googleButton({before: saveDraft, done: () => location.reload()})),
       el("div", {class: "row", style: "align-items:flex-end;margin-top:12px"},
         el("div", {}, el("label", {class: "f", for: "si_email", text: "Or use your email"}), em),
         el("div", {style: "flex:none"}, el("button", {type: "button", class: "btn primary", onclick: e => {
