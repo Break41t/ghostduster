@@ -101,6 +101,7 @@ function renderSignIn(){
 /* ---------- dashboard ---------- */
 function render(){
   const s = GD.store.session();
+  if (s && s.role === "owner"){ location.replace("admin.html"); return; }
   if (!s || s.role !== "customer"){ renderSignIn(); return; }
   const me = GD.store.customer(s.customerId);
   if (!me){
