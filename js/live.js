@@ -276,7 +276,16 @@ GD.api = {
   teamList: () => rpc("team_list", {}).then(r => (r || []).map(x => ({email: x.email, name: x.name, role: x.role, joined: x.joined}))),
   teamSet: (email, role, name) => rpc("team_set", {p_email: email, p_role: role, p_name: name || ""}).then(refresh),
   teamRemove: (email) => rpc("team_remove", {p_email: email}).then(refresh),
-  saveSettings: (s) => call(async () => { must(await sb.from("settings").update({hours: s.hours, blocked: s.blocked || [], booking_open: s.bookingOpen !== false}).eq("id", 1)); await refresh(); })
+  /* Only send what changed on this screen, so saving hours from an older tab or another phone
+     can't flip the Online booking switch someone else just changed (and vice versa). */
+  saveSettings: (s) => call(async () => {
+    const was = cache.settings || {}, row = {};
+    if (JSON.stringify(s.hours) !== JSON.stringify(was.hours)) row.hours = s.hours;
+    if (JSON.stringify(s.blocked || []) !== JSON.stringify(was.blocked || [])) row.blocked = s.blocked || [];
+    if (typeof s.bookingOpen === "boolean" && s.bookingOpen !== was.bookingOpen) row.booking_open = s.bookingOpen;
+    if (Object.keys(row).length) must(await sb.from("settings").update(row).eq("id", 1));
+    await refresh();
+  })
 };
 
 GD.ready = (async () => {
