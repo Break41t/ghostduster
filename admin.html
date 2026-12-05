@@ -46,6 +46,29 @@
   .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:10px}
   .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
   @media (max-width:900px){.week{grid-template-columns:1fr}.daycol{min-height:0}.daycol.empty-day{display:none}}
+  .agnav{display:flex;align-items:center;gap:6px;margin-bottom:14px}
+  .agnav > .btn{flex:none;padding:6px 10px}
+  .agstrip{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;flex:1;min-width:0}
+  .agday{border:1px solid var(--line);background:#fff;border-radius:12px;padding:6px 0 4px;display:flex;flex-direction:column;align-items:center;cursor:pointer;font:inherit;color:var(--ink);min-width:0}
+  .agday small{font-size:11px;color:var(--muted)}
+  .agday b{font-size:17px;line-height:1.2}
+  .agday .agdots{font-style:normal;color:var(--brand);font-size:12px;line-height:1;height:12px;letter-spacing:1px}
+  .agday.off{background:#faf9fc;color:var(--muted)}
+  .agday.today b{color:var(--brand)}
+  .agday[aria-selected=true]{background:var(--brand);border-color:var(--brand);color:#fff}
+  .agday[aria-selected=true] small,.agday[aria-selected=true] .agdots{color:#fff}
+  .aghead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .aghead h2{margin:0;font-size:19px}
+  .agenda{display:flex;flex-direction:column;gap:8px}
+  .agrow{display:grid;grid-template-columns:72px 1fr;align-items:center;gap:8px;min-height:52px;font-size:14px}
+  .agrow > span:last-child{display:flex;flex-direction:column;position:relative;padding-right:24px}
+  .agrow b{font-size:15px}
+  .agtime{font-weight:600;font-size:13px;color:var(--muted)}
+  .agrow.gap{border:1px dashed #cfc8e6;background:#fff;border-radius:8px;padding:6px 8px;text-align:left;cursor:pointer;font:inherit;color:var(--ink)}
+  .agrow.gap:disabled{opacity:.5;cursor:default}
+  .agplus{position:absolute;right:2px;top:50%;transform:translateY(-50%);font-size:22px;color:var(--brand);font-weight:700}
+  .agsheet{display:flex;flex-direction:column;gap:10px}
+  @media (max-width:700px){.topline h1{font-size:20px;flex-basis:100%}.topline .btn{min-height:40px;padding:6px 12px;font-size:15px}.hours{grid-template-columns:minmax(0,1fr) 44px minmax(0,1.2fr) minmax(0,1.2fr);gap:8px 6px}.hours input[type=time]{min-width:0;width:100%}.stats{grid-template-columns:repeat(2,1fr);gap:8px}.stats .card{padding:10px 12px}.stats b{font-size:19px}}
   table.data{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:14px}
   table.data th,table.data td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
   table.data th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:#faf9fc}
@@ -81,7 +104,7 @@
 const CFG = window.GD_CONFIG, GD = window.GD;
 const {$, el, money} = GD;
 const root = $("root"), dlg = $("dlg");
-let tab = ["schedule", "inbox", "customers", "raffle", "settings", "team"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "schedule", weekStart = GD.startOfWeek(new Date()), search = "", winners = null;
+let tab = ["schedule", "inbox", "customers", "raffle", "settings", "team"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "schedule", weekStart = GD.startOfWeek(new Date()), selDay = GD.startOfDay(new Date()), search = "", winners = null;
 
 function openDialog(title, body, foot){
   $("dlgBody").textContent = ""; $("dlgFoot").textContent = "";
@@ -132,7 +155,8 @@ function render(){
     el("button", {class: "btn primary", type: "button", onclick: () => newBooking()}, "+ New booking"),
     s.staffRole === "admin" && !GD.viewAs.active() ? el("button", {class: "btn", type: "button", onclick: () => viewAsDialog()}, "👀 View as") : null,
     el("button", {class: "btn", type: "button", onclick: signOut}, "Sign out")));
-  root.append(stats());
+  const narrow = isNarrow();
+  if (!narrow) root.append(stats());
   const tabs = el("div", {class: "tabs", role: "tablist"});
   const unread = unreadCount();
   [["schedule", "Schedule"], ["inbox", unread ? `Inbox (${unread})` : "Inbox"], ["customers", "Customers"], ["raffle", "Raffle"], ["settings", "Booking & hours"], ["team", "Team"]].forEach(([id, label]) =>
@@ -141,10 +165,15 @@ function render(){
   const panel = el("div", {role: "tabpanel"});
   root.append(panel);
   ({schedule: renderSchedule, inbox: renderInbox, customers: renderCustomers, raffle: renderRaffle, settings: renderSettings, team: renderTeam})[tab](panel);
+  if (narrow && tab === "schedule") root.append(el("h3", {style: "font-size:15px;margin:22px 0 8px;color:var(--muted)", text: "At a glance"}), stats());
 }
+const isNarrow = () => window.matchMedia("(max-width: 900px)").matches;
+let wasNarrow = isNarrow();
+window.addEventListener("resize", () => { if (isNarrow() !== wasNarrow){ wasNarrow = isNarrow(); if (!dlg.open) render(); } });
 function firstName(s){
   const me = (GD.store.team ? GD.store.team() : []).find(t => t.email === String(s.email || "").toLowerCase());
-  return (me && me.name ? me.name : String(s.email || "").split("@")[0]).split(/[\s._]/)[0].replace(/^./, c => c.toUpperCase());
+  const nm = (me && me.name) || s.name || String(s.email || "").split("@")[0];
+  return nm.split(/[\s._]/)[0].replace(/\d+$/, "").replace(/^./, c => c.toUpperCase());
 }
 const cleaners = () => (GD.store.team ? GD.store.team() : []).filter(t => t.role === "cleaner");
 const teamName = id => { const t = (GD.store.team ? GD.store.team() : []).find(x => x.userId === id); return t ? (t.name || t.email) : ""; };
@@ -168,6 +197,7 @@ function stats(){
 
 /* ---------- schedule ---------- */
 function renderSchedule(p){
+  if (isNarrow()) return renderAgenda(p);
   const we = GD.addDays(weekStart, 6);
   p.append(el("div", {class: "weekbar"},
     el("h2", {text: `${weekStart.toLocaleDateString("en-US", {month: "short", day: "numeric"})} – ${we.toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"})}`}),
@@ -200,20 +230,98 @@ function renderSchedule(p){
       .map(([c, l]) => el("span", {}, el("i", {style: "background:" + c}), l))));
 }
 
+/* ---------- phone: one day at a time, with the open gaps you can tap ---------- */
+function renderAgenda(p){
+  const settings = GD.store.settings(), offs = GD.store.timeOff ? GD.store.timeOff() : [], all = GD.store.bookings();
+  const today = GD.startOfDay(new Date());
+  if (selDay < weekStart || selDay >= GD.addDays(weekStart, 7)) selDay = GD.dayKey(today) >= GD.dayKey(weekStart) && today < GD.addDays(weekStart, 7) ? today : weekStart;
+  const dayInfo = d => {
+    const key = GD.dayKey(d), de = GD.addDays(d, 1);
+    return {key, items: all.filter(b => GD.dayKey(new Date(b.start)) === key), offs: offs.filter(o => new Date(o.start) < de && new Date(o.end) > d),
+      hours: (settings.blocked || []).includes(key) ? null : GD.hoursFor(d, settings)};
+  };
+  const shift = n => { weekStart = GD.addDays(weekStart, 7 * n); selDay = weekStart; render(); };
+  const strip = el("div", {class: "agstrip", role: "tablist", "aria-label": "Pick a day"});
+  for (let i = 0; i < 7; i++){
+    const d = GD.addDays(weekStart, i), x = dayInfo(d), on = GD.dayKey(d) === GD.dayKey(selDay);
+    const n = x.items.filter(b => b.status !== "canceled").length;
+    strip.append(el("button", {type: "button", role: "tab", "aria-selected": String(on), class: "agday" + (x.hours ? "" : " off") + (GD.dayKey(d) === GD.dayKey(today) ? " today" : ""),
+      onclick: () => { selDay = d; render(); }},
+      el("small", {text: d.toLocaleDateString("en-US", {weekday: "short"})}), el("b", {text: String(d.getDate())}),
+      el("i", {class: "agdots", text: n ? "•".repeat(Math.min(n, 3)) : x.offs.length ? "–" : ""})));
+  }
+  p.append(el("div", {class: "agnav"},
+    el("button", {class: "btn small", type: "button", "aria-label": "Previous week", onclick: () => shift(-1)}, "‹"), strip,
+    el("button", {class: "btn small", type: "button", "aria-label": "Next week", onclick: () => shift(1)}, "›")));
+
+  const x = dayInfo(selDay);
+  const head = el("div", {class: "aghead"},
+    el("div", {}, el("h2", {text: selDay.toLocaleDateString("en-US", {weekday: "long", month: "short", day: "numeric"})}),
+      el("span", {class: "fine", text: x.hours ? `Working ${GD.fmtTime(at(selDay, x.hours[0]))} – ${GD.fmtTime(at(selDay, x.hours[1]))}` : "Day off: clients can't book"})),
+    GD.dayKey(selDay) !== GD.dayKey(today) ? el("button", {class: "btn small", type: "button", onclick: () => { selDay = today; weekStart = GD.startOfWeek(today); render(); }}, "Today") : null);
+  p.append(head);
+
+  // Bookings, blocks and the open gaps between them, in time order.
+  const rows = [];
+  x.items.forEach(b => rows.push({s: new Date(b.start), e: new Date(b.end), b}));
+  x.offs.forEach(o => rows.push({s: new Date(Math.max(new Date(o.start), selDay)), e: new Date(Math.min(new Date(o.end), GD.addDays(selDay, 1))), o}));
+  if (x.hours){
+    const busy = rows.filter(r => !(r.b && r.b.status === "canceled")).sort((a, b) => a.s - b.s);
+    let t = at(selDay, x.hours[0]); const end = at(selDay, x.hours[1]);
+    busy.forEach(r => { if (r.s > t && t < end) rows.push({s: t, e: new Date(Math.min(r.s, end)), gap: true}); if (r.e > t) t = r.e; });
+    if (t < end) rows.push({s: t, e: end, gap: true});
+  }
+  rows.sort((a, b) => a.s - b.s || (a.gap ? 1 : -1));
+  const list = el("div", {class: "agenda"});
+  if (!rows.length) list.append(el("p", {class: "muted", style: "margin:8px 0", text: "Nothing scheduled."}));
+  rows.forEach(r => {
+    const time = el("span", {class: "agtime", text: GD.fmtTime(r.s)});
+    if (r.gap){
+      const past = r.e <= new Date();
+      list.append(el("button", {type: "button", class: "agrow gap", disabled: past, onclick: () => gapSheet(r.s, r.e)}, time,
+        el("span", {}, el("b", {text: past ? "Open (past)" : "Open"}), el("span", {class: "fine", text: ` until ${GD.fmtTime(r.e)}`}), past ? null : el("span", {class: "agplus", text: "+"}))));
+    } else if (r.o){
+      list.append(el("button", {type: "button", class: "agrow bk off", onclick: () => showTimeOff(r.o)}, time,
+        el("span", {}, el("b", {text: "⛔ " + (r.o.note || "Blocked")}), el("span", {class: "fine", text: offLabel(r.o, selDay)}))));
+    } else {
+      const b = r.b;
+      list.append(el("button", {type: "button", class: "agrow bk " + (b.status === "scheduled" ? b.plan : b.status), onclick: () => showBooking(b.id)}, time,
+        el("span", {}, el("b", {text: custName(b.customerId)}),
+          el("span", {class: "fine", text: `${GD.service(b.service).label} · ${Number(b.sqft).toLocaleString()} sq ft · until ${GD.fmtTime(r.e)}${b.cleanerId ? " · " + teamName(b.cleanerId) : ""}`}))));
+    }
+  });
+  p.append(list);
+  p.append(el("div", {class: "acts"},
+    el("button", {class: "btn", type: "button", onclick: () => blockTime({day: selDay, allDay: true})}, "⛔ Block this day"),
+    el("button", {class: "btn", type: "button", onclick: () => { tab = "settings"; history.replaceState(null, "", "#settings"); render(); }}, "🕘 Weekly hours")));
+}
+const at = (day, hm) => { const [h, m] = String(hm).split(":").map(Number); return new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m || 0); };
+const hm = d => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+/* Tap an open gap: book a clean there, or block it off. */
+function gapSheet(s, e){
+  const now = new Date(); if (s < now) s = new Date(Math.ceil(now / 1800000) * 1800000);
+  const label = `${GD.fmtTime(s)} – ${GD.fmtTime(e)}`;
+  openDialog(`${GD.fmtLong(s)}, ${label}`, el("div", {class: "agsheet"},
+    el("button", {class: "btn primary block", type: "button", onclick: () => newBooking(null, s)}, `+ Book a clean at ${GD.fmtTime(s)}`),
+    el("button", {class: "btn block", type: "button", onclick: e1 => act(e1.currentTarget, () => GD.api.addTimeOff({start: s, end: e, note: ""}), "Time blocked")}, `⛔ Block ${label}`),
+    el("button", {class: "btn block", type: "button", onclick: () => blockTime({day: s, start: hm(s), end: hm(e)})}, "⛔ Block a different time…")), []);
+}
+
 /* ---------- time off ---------- */
 function offLabel(o, day){
   const s = new Date(o.start), e = new Date(o.end), ds = GD.startOfDay(day), de = GD.addDays(ds, 1);
   if (s <= ds && e >= de) return "All day";
   return `${GD.fmtTime(s < ds ? ds : s)} – ${e >= de ? "end of day" : GD.fmtTime(e)}`;
 }
-function blockTime(){
-  const d0 = GD.dayKey(GD.addDays(new Date(), 1));
-  const allDay = el("input", {type: "checkbox", id: "toAll"});
+function blockTime(pre){
+  pre = pre || {};
+  const d0 = GD.dayKey(pre.day || GD.addDays(new Date(), 1));
+  const allDay = el("input", {type: "checkbox", id: "toAll", checked: !!pre.allDay});
   const body = el("div", {},
     el("p", {class: "muted", style: "margin:0", text: "Clients can't book during blocked time. Existing cleans stay put."}),
     el("div", {class: "row"}, el("div", {}, ...field("toFrom", "From date", "date", d0)), el("div", {}, ...field("toTo", "To date", "date", d0))),
     el("label", {for: "toAll", style: "display:flex;gap:8px;align-items:center;margin:12px 0 0;font-weight:600"}, allDay, "All day"),
-    el("div", {class: "row", id: "toTimes"}, el("div", {}, ...field("toStart", "From", "time", "12:00")), el("div", {}, ...field("toEnd", "To", "time", "17:00"))),
+    el("div", {class: "row" + (pre.allDay ? " hidden" : ""), id: "toTimes"}, el("div", {}, ...field("toStart", "From", "time", pre.start || "12:00")), el("div", {}, ...field("toEnd", "To", "time", pre.end || "17:00"))),
     ...field("toNote", "Note (only the team sees it)", "text", "", {placeholder: "e.g. Doctor, vacation, school pickup"}),
     el("p", {class: "fine", id: "toErr", style: "color:var(--danger)"}));
   allDay.addEventListener("change", () => $("toTimes").classList.toggle("hidden", allDay.checked));
@@ -312,7 +420,7 @@ const parseLocal = (d, t) => { if (!d || !t) return null; const [y, m, dd] = d.s
 const overlaps = (t, dur, exceptId) => { const e = GD.addMin(t, dur); return GD.store.bookings().find(b => b.id !== exceptId && b.status !== "canceled" && t < new Date(b.end) && e > new Date(b.start)); };
 
 /* ---------- new booking (phone or existing clients) ---------- */
-function newBooking(preCustomerId){
+function newBooking(preCustomerId, preStart){
   const custs = GD.store.customers().sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
   const body = el("div");
   const sel = field("nbCust", "Customer", "select")[1];
@@ -326,7 +434,7 @@ function newBooking(preCustomerId){
   const tomorrow = GD.addDays(new Date(), 1);
   body.append(el("label", {class: "f", for: "nbCust", text: "Customer"}), sel, newBox,
     el("div", {class: "row stack-xs"}, el("div", {}, el("label", {class: "f", for: "nbSvc", text: "Type of clean"}), svc), el("div", {}, ...field("nbSq", "Square feet", "number", "", {min: 1}))),
-    el("div", {class: "row"}, el("div", {}, ...field("nbDate", "Date", "date", GD.dayKey(tomorrow))), el("div", {}, ...field("nbTime", "Start time", "time", "09:00"))),
+    el("div", {class: "row"}, el("div", {}, ...field("nbDate", "Date", "date", GD.dayKey(preStart || tomorrow))), el("div", {}, ...field("nbTime", "Start time", "time", preStart ? hm(preStart) : "09:00"))),
     el("div", {class: "row"}, el("div", {}, ...field("nbPrice", "Price ($)", "number", "", {min: 0, step: "0.01"})), el("div", {}, ...field("nbDur", "Hours on site", "number", "", {min: 0.5, step: "0.5"}))),
     ...field("nbNotes", "Notes", "textarea", ""),
     el("p", {class: "fine", id: "nbErr", style: "color:var(--danger)"}));
@@ -638,7 +746,7 @@ function viewAsDialog(){
   const pick = el("div", {class: "pick"});
   const opt = (label, sub, v) => el("button", {type: "button", class: "job", onclick: e => GD.run(e.currentTarget, () => GD.viewAs.start(v)).catch(() => {})},
     el("span", {}, el("b", {text: label}), sub ? el("span", {class: "fine", text: " \u00b7 " + sub}) : null), el("span", {text: "\u203a"}));
-  team.forEach(t => pick.append(opt(t.name || t.email, t.role === "manager" ? "Manager" : "Cleaner", {kind: t.role === "manager" ? "manager" : "cleaner", id: t.userId, label: t.name || t.email, email: t.email})));
+  team.forEach(t => pick.append(opt(t.name || t.email, t.role === "manager" ? "Manager" : "Cleaner", {kind: t.role === "manager" ? "manager" : "cleaner", id: t.userId, label: t.name || t.email, name: t.name || "", email: t.email})));
   pick.append(opt("A visitor", "not signed in", {kind: "visitor", id: null, label: "a visitor (not signed in)"}));
   const q = el("input", {type: "text", placeholder: "Search customers", "aria-label": "Search customers"});
   const list = el("div");
