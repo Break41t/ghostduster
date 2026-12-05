@@ -8,12 +8,12 @@ window.GD_CONFIG = {
 
   /* ---------- Where data lives ----------
      mode "demo": pretend data saved only in this browser (no sign-up needed).
-     mode "live": real accounts and bookings in Supabase (schema "ghostduster").
+     mode "live": real accounts and bookings in Ghost Duster's own Supabase project (schema "ghostduster").
      The publishable key is meant to be public. Never put a secret key here. */
   backend: {
     mode: "demo",
-    url: "https://vielzksiyqsnoknsoljx.supabase.co",
-    key: "sb_publishable_qTA67XPcSPAbM0xBj9AYTw_hrsNqxX8"
+    url: "https://ztgejevrubcsfzpmsbva.supabase.co",
+    key: "sb_publishable_5Zw21zxv_irVzHv7GEtoSA_ICltJwik"
   },
 
   /* ---------- Base prices (approved Dec 2026) ---------- */
