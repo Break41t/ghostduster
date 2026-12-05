@@ -200,7 +200,7 @@ GD.store = {
   session(){ return db().session; },
   signIn(email, role){
     email = String(email || "").trim().toLowerCase();
-    if (role === "owner"){ db().session = {role: "owner", email}; commit(); return db().session; }
+    if (role === "owner"){ db().session = {role: "owner", staffRole: "admin", email}; commit(); return db().session; }
     let cust = db().customers.find(c => c.email.toLowerCase() === email);
     if (!cust){
       cust = {id: GD.uid(), name: "", email, phone: "", address: "", sqft: 0, notes: "", referralCode: email.split("@")[0].replace(/\W/g, "").toUpperCase().slice(0, 8) + "50", points: 0, credit: 0, createdAt: new Date().toISOString()};
@@ -239,8 +239,16 @@ GD.store = {
 
 /* Busy time ranges for the slot picker (customers only ever see these, never other people's bookings). */
 GD.store.busy = function(exceptId){
-  return GD.store.bookings().filter(b => b.id !== exceptId && b.status !== "canceled").map(b => ({start: b.start, end: b.end, status: "scheduled"}));
+  return GD.store.bookings().filter(b => b.id !== exceptId && b.status !== "canceled").map(b => ({start: b.start, end: b.end, status: "scheduled"}))
+    .concat(demoTimeOff.filter(o => !o.cleanerId).map(o => ({start: o.start, end: o.end, status: "off"})));
 };
+/* Demo-only team and time off (kept in memory). */
+const demoTimeOff = [];
+const demoTeam = [{email: "admin@example.com", name: "App admin", role: "admin", joined: true, userId: "u-admin"},
+  {email: "jen@ghostduster.com", name: "Jen Ervin", role: "manager", joined: true, userId: "u-jen"}];
+const demoVideos = {};
+GD.store.timeOff = () => demoTimeOff.slice();
+GD.store.team = () => demoTeam.filter(t => t.joined).map(t => ({userId: t.userId, email: t.email, name: t.name, role: t.role}));
 
 /* ================= actions =================
    Every change goes through GD.api and returns a Promise, so the live (Supabase)
@@ -275,7 +283,7 @@ GD.api = {
       const start = new Date(o.start);
       const free = t => GD.slotsFor(GD.startOfDay(t), dur, st().busy(), st().settings()).some(x => x.getTime() === t.getTime());
       if (!free(start)) fail("Sorry, that time was just taken. Please pick another.");
-      const common = {customerId: cust.id, service: svc, sqft, addons: o.addons || [], notes: cust.notes, address: cust.address,
+      const common = {customerId: cust.id, service: svc, sqft, addons: o.addons || [], notes: cust.notes, address: cust.address, videoPath: bundle ? null : (o.videoPath || null),
         start: start.toISOString(), end: GD.addMin(start, dur).toISOString()};
       const active = st().memberships(cust.id).find(m => m.status === "active");
       if (bundle){
@@ -375,6 +383,17 @@ GD.api = {
   },
   saveCustomer(c){ return ok(st().upsertCustomer(c)); },
   saveSettings(s){ st().saveSettings(s); return ok(); },
+
+  /* walkthrough videos, team and time off (demo: in memory only) */
+  uploadVideo(file){ const p = "demo/" + GD.uid(); demoVideos[p] = URL.createObjectURL(file); return new Promise(r => setTimeout(() => r(p), 400)); },
+  videoUrl(path){ return ok(demoVideos[path] || ""); },
+  addTimeOff(o){ demoTimeOff.push({id: GD.uid(), start: o.start.toISOString(), end: o.end.toISOString(), cleanerId: null, note: o.note || ""}); return ok(); },
+  removeTimeOff(id){ const i = demoTimeOff.findIndex(o => o.id === id); if (i >= 0) demoTimeOff.splice(i, 1); return ok(); },
+  assignCleaner(id, userId){ const b = st().bookings().find(x => x.id === id); if (b) st().updateBooking(id, {cleanerId: userId || null}); return ok(); },
+  teamList(){ return ok(demoTeam.map(t => Object.assign({}, t))); },
+  teamSet(email, role, name){ email = String(email).trim().toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return Promise.reject(new Error("Please enter a valid email."));
+    const t = demoTeam.find(x => x.email === email); if (t){ t.role = role; if (name) t.name = name; } else demoTeam.push({email, name: name || "", role, joined: false, userId: "u-" + GD.uid()}); return ok(); },
+  teamRemove(email){ const i = demoTeam.findIndex(x => x.email === email); if (i >= 0){ if (demoTeam[i].role === "admin" && demoTeam.filter(x => x.role === "admin").length <= 1) return Promise.reject(new Error("There has to be at least one admin.")); demoTeam.splice(i, 1); } return ok(); },
 
   /* inbox (demo: kept in memory only, nothing is sent) */
   markMessage(id, patch){ const m = demoMessages.find(x => x.id === id); if (m) Object.assign(m, patch); return ok(); },

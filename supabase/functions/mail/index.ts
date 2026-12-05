@@ -48,7 +48,8 @@ async function resend(path: string, init: RequestInit = {}) {
 }
 
 async function ownerEmails(): Promise<string[]> {
-  const { data, error } = await admin.from("owner_emails").select("email");
+  // Heads-ups go to the people who run the business, not to cleaners.
+  const { data, error } = await admin.from("owner_emails").select("email").in("role", ["admin", "manager", "owner"]);
   if (error) throw error;
   return (data || []).map((r: { email: string }) => r.email);
 }
@@ -146,7 +147,7 @@ async function send(req: Request) {
   const { data: u, error: ue } = await admin.auth.getUser(token);
   if (ue || !u?.user) return json(req, { error: "not signed in" }, 401);
   const { data: staff } = await admin.from("staff").select("role").eq("user_id", u.user.id).maybeSingle();
-  if (!staff || !["owner", "manager"].includes(staff.role)) return json(req, { error: "owner only" }, 403);
+  if (!staff || !["admin", "manager", "owner"].includes(staff.role)) return json(req, { error: "owner only" }, 403);
 
   const b = await req.json().catch(() => ({}));
   const to = clean(b.to, 320).toLowerCase(), text = clean(b.text, 20000);

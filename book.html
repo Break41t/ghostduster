@@ -65,14 +65,17 @@ const CFG = window.GD_CONFIG;
 const {$, el, money} = GD;
 GD.previewBar();
 
-const STEPS = ["Your clean", "Pick a time", "Your details", "Confirm"];
+const STEPS = ["Your clean", "Pick a time", "Your details", "Walkthrough video", "Confirm"];
 const q = GD.params();
 const session = GD.store.session();
 const me = session && session.role === "customer" ? GD.store.customer(session.customerId) : null;
 if (me) $("acctLink").textContent = "My account";
+/* Admin and manager can walk through booking while it's still closed to clients (preview before launch). */
+const staffPreview = !!(session && session.role === "owner");
+if (staffPreview){ $("acctLink").textContent = "Dashboard"; $("acctLink").href = "admin.html"; }
 
 /* Jen turns online booking on from her dashboard. Until then, show how to reach her. */
-if (GD.store.settings().bookingOpen === false){
+if (GD.store.settings().bookingOpen === false && !staffPreview){
   const biz = (window.GD_CONTENT && window.GD_CONTENT.business) || {};
   const tel = String(biz.phone || "").replace(/[^\d+]/g, ""), who = String(biz.manager || "").split(" ")[0] || "us";
   $("steps").remove(); $("summary").remove();
@@ -102,15 +105,16 @@ const st = {
   addons: new Set(),
   start: null,
   d: {name: me ? me.name : "", email: me ? me.email : "", phone: me ? me.phone : "", address: me ? me.address : "", notes: me ? me.notes : "", ref: q.ref || ""},
+  videoPath: null, videoName: "",
   done: null
 };
 /* Keep the booking while the customer signs in (Google or email link leaves the page). */
 const DRAFT = "gd_book_draft";
-function saveDraft(){ try { sessionStorage.setItem(DRAFT, JSON.stringify({step: st.step, sqft: st.sqft, plan: st.plan, service: st.service, freq: st.freq, addons: [...st.addons], start: st.start && st.start.toISOString(), d: st.d, at: Date.now()})); } catch(_){} }
+function saveDraft(){ try { sessionStorage.setItem(DRAFT, JSON.stringify({step: st.step, sqft: st.sqft, plan: st.plan, service: st.service, freq: st.freq, addons: [...st.addons], start: st.start && st.start.toISOString(), d: st.d, videoPath: st.videoPath, videoName: st.videoName, at: Date.now()})); } catch(_){} }
 (function restore(){
   let x = null; try { x = JSON.parse(sessionStorage.getItem(DRAFT)); sessionStorage.removeItem(DRAFT); } catch(_){}
   if (!x || Date.now() - x.at > 3600e3) return;
-  Object.assign(st, {step: x.step, sqft: x.sqft, plan: x.plan, service: x.service, freq: x.freq, addons: new Set(x.addons || []), start: x.start ? new Date(x.start) : null});
+  Object.assign(st, {step: x.step, sqft: x.sqft, plan: x.plan, service: x.service, freq: x.freq, addons: new Set(x.addons || []), start: x.start ? new Date(x.start) : null, videoPath: x.videoPath || null, videoName: x.videoName || ""});
   st.d = Object.assign({}, x.d, me ? {email: me.email} : {});
   if (me){ ["name", "phone", "address"].forEach(k => { if (!st.d[k] && me[k]) st.d[k] = me[k]; }); }
   if (!st.d.name && session && session.name) st.d.name = session.name;
@@ -247,7 +251,7 @@ function stepTime(p){
 
 function stepDetails(p){
   p.append(el("h2", {text: "Your details"}));
-  if (GD.mode === "live" && !me){
+  if (GD.mode === "live" && !me && !staffPreview){
     const em = el("input", {type: "email", id: "si_email", autocomplete: "email", placeholder: "you@example.com", value: st.d.email || ""});
     const msg = el("p", {class: "fine", "aria-live": "polite"});
     p.append(el("p", {class: "muted", text: "Sign in so you can manage your cleans later. No password needed."}),
@@ -291,9 +295,68 @@ function stepDetails(p){
     if (missing.length){ err.textContent = "Please add " + missing.map(m => m[1]).join(", ") + "."; $("d_" + missing[0][0]).focus(); return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim())){ err.textContent = "Please check your email address."; $("d_email").focus(); return; }
     if (String(d.phone).replace(/\D/g, "").length < 10){ err.textContent = "Please enter a 10-digit phone number."; $("d_phone").focus(); return; }
-    go(3);
+    go(bundle ? 4 : 3);
   }
-  p.append(form, el("div", {class: "actions"}, el("button", {type: "button", class: "btn", onclick: () => go(1)}, "Back"), el("button", {type: "button", class: "btn primary", onclick: next}, "Review booking")));
+  p.append(form, el("div", {class: "actions"}, el("button", {type: "button", class: "btn", onclick: () => go(1)}, "Back"), el("button", {type: "button", class: "btn primary", onclick: next}, bundle ? "Review booking" : "Continue")));
+}
+
+/* ---------- walkthrough video (required for new homes) ---------- */
+const MAX_MB = 50, MAX_SEC = 120;
+function stepVideo(p){
+  p.append(el("h2", {text: "Walkthrough video"}),
+    el("p", {class: "muted", text: "Walk through the rooms you want cleaned and show any problem spots. About 1 minute is perfect, 2 minutes at most. Only our team sees it."}));
+  const status = el("p", {class: "fine", "aria-live": "polite"});
+  const stage = el("div", {style: "margin:12px 0"});
+  const cont = el("button", {type: "button", class: "btn primary", disabled: !st.videoPath, onclick: () => go(4)}, "Review booking");
+  const pickBtns = el("div", {class: "acts", style: "display:flex;gap:10px;flex-wrap:wrap"});
+  const file = el("input", {type: "file", accept: "video/*", class: "hidden", "aria-label": "Choose a video"});
+  file.addEventListener("change", () => { const f = file.files[0]; file.value = ""; if (f) upload(f, f.name); });
+  const recBtn = el("button", {type: "button", class: "btn primary", onclick: startRec}, "🎥 Record it now");
+  const upBtn = el("button", {type: "button", class: "btn", onclick: () => file.click()}, "📁 Upload a video");
+  pickBtns.append(recBtn, upBtn, file);
+  p.append(pickBtns, stage, status, el("div", {class: "actions"}, el("button", {type: "button", class: "btn", onclick: () => go(2)}, "Back"), cont));
+  if (!window.MediaRecorder || !navigator.mediaDevices) recBtn.remove();
+  showDone();
+
+  function showDone(){
+    stage.textContent = "";
+    if (!st.videoPath) return;
+    status.style.color = "var(--ok)"; status.textContent = "✓ Video attached" + (st.videoName ? ": " + st.videoName : "") + ". You can replace it if you like.";
+    cont.disabled = false;
+    GD.api.videoUrl(st.videoPath).then(u => { if (u) stage.append(el("video", {src: u, controls: true, playsinline: true, style: "width:100%;max-height:360px;border-radius:12px;background:#000"})); }, () => {});
+  }
+  function upload(blob, name){
+    if (blob.size > MAX_MB * 1048576){ status.style.color = "var(--danger)"; status.textContent = `That video is ${Math.round(blob.size / 1048576)} MB. The limit is ${MAX_MB} MB. Use "Record it now", or trim it to about a minute.`; return; }
+    if (!/^video\//.test(blob.type || "video/")){ status.style.color = "var(--danger)"; status.textContent = "Please choose a video file."; return; }
+    status.style.color = ""; status.textContent = "Uploading your video… keep this page open.";
+    [recBtn, upBtn].forEach(b => b.disabled = true); cont.disabled = true;
+    GD.api.uploadVideo(blob).then(path => { st.videoPath = path; st.videoName = name || "recorded walkthrough"; saveDraft(); showDone(); },
+      e => { status.style.color = "var(--danger)"; status.textContent = e.message; })
+      .finally(() => { [recBtn, upBtn].forEach(b => b.disabled = false); });
+  }
+  async function startRec(){
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: "environment"}, width: {ideal: 1280}, height: {ideal: 720}}, audio: true}); }
+    catch(_){ status.style.color = "var(--danger)"; status.textContent = "We couldn't open your camera. Allow camera access, or use Upload a video."; return; }
+    const type = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find(t => MediaRecorder.isTypeSupported(t)) || "";
+    const rec = new MediaRecorder(stream, Object.assign({videoBitsPerSecond: 1500000, audioBitsPerSecond: 64000}, type ? {mimeType: type} : {}));
+    const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    const live = el("video", {autoplay: true, muted: true, playsinline: true, style: "width:100%;max-height:360px;border-radius:12px;background:#000"});
+    live.srcObject = stream;
+    const timer = el("b", {text: "0:00"});
+    const stopBtn = el("button", {type: "button", class: "btn danger", onclick: () => rec.state !== "inactive" && rec.stop()}, "■ Stop");
+    stage.textContent = ""; stage.append(live, el("div", {style: "display:flex;gap:12px;align-items:center;margin-top:8px"}, el("span", {}, "🔴 Recording ", timer, ` (max ${MAX_SEC / 60} min)`), stopBtn));
+    [recBtn, upBtn].forEach(b => b.disabled = true); status.textContent = "";
+    const t0 = Date.now();
+    const tick = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); timer.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; if (s >= MAX_SEC && rec.state !== "inactive") rec.stop(); }, 250);
+    rec.onstop = () => {
+      clearInterval(tick); stream.getTracks().forEach(t => t.stop());
+      const blob = new Blob(chunks, {type: (rec.mimeType || type || "video/webm").split(";")[0]});
+      stage.textContent = "";
+      upload(blob, "recorded walkthrough");
+    };
+    rec.start(1000);
+  }
 }
 
 function blockReason(cust){
@@ -314,6 +377,7 @@ function stepConfirm(p){
   const rows = [["When", GD.fmtWhen(st.start)], ["Where", st.d.address], ["Clean", bundle ? "General clean (Clean 3)" : st.plan === "once" ? GD.service(st.service).label : st.plan === "club" ? "General clean, Ghost Club" : "General clean, Clean 3 bundle"]];
   if (st.addons.size) rows.push(["Add-ons", addonIds().map(id => GD.addon(id).label).join(", ")]);
   rows.push(["Contact", `${st.d.name} · ${st.d.phone} · ${st.d.email}`]);
+  if (!bundle) rows.push(["Walkthrough video", st.videoPath ? "✓ Attached" : "Missing"]);
   const t = el("table", {class: "tot"});
   rows.forEach(([a, b]) => t.append(el("tr", {}, el("td", {class: "muted", text: a}), el("td", {style: "text-align:left;white-space:normal", text: b}))));
   p.append(t);
@@ -332,16 +396,16 @@ function stepConfirm(p){
   else if (!(GD.store.settings() || {}).requirePayment && !bundle && st.plan !== "club") p.append(el("p", {class: "note", text: "You'll pay Jen after your clean. Card payments online are coming soon."}));
   const payOnline = GD.mode !== "live" || (GD.store.settings() || {}).requirePayment;
   const label = bundle ? "Confirm clean" : st.plan === "club" ? (payOnline ? "Save card and join" : "Join Ghost Club") : payOnline ? `Pay ${money(qq.dueToday)} and book` : `Book for ${money(qq.dueToday)}`;
-  p.append(el("div", {class: "actions"}, el("button", {type: "button", class: "btn", onclick: () => go(2)}, "Back"),
+  p.append(el("div", {class: "actions"}, el("button", {type: "button", class: "btn", onclick: () => go(bundle ? 2 : 3)}, "Back"),
     el("button", {type: "button", class: "btn primary", id: "payBtn", onclick: confirm}, label)));
 }
 
 /* ---------- create the booking ---------- */
 function confirm(e){
   GD.run(e.currentTarget, () => GD.api.book({start: st.start, service: st.service, sqft: st.sqft, addons: addonIds(), plan: bundle ? "clean3" : st.plan,
-    freq: st.freq, details: st.d, bundleId: bundle ? bundle.id : null}))
+    freq: st.freq, details: st.d, bundleId: bundle ? bundle.id : null, videoPath: bundle ? null : st.videoPath}))
     .then(first => { st.done = first; render(); },
-      err => { if (/time was just taken/.test(err.message)){ st.start = null; go(1); } });
+      err => { if (/time was just taken/.test(err.message)){ st.start = null; go(1); } else if (/video/i.test(err.message)){ st.videoPath = null; go(3); } });
 }
 
 function stepDone(p){
@@ -369,7 +433,11 @@ function render(){
       el("div", {class: "actions"}, el("a", {class: "btn primary", href: "account.html"}, "Go to my account")));
     $("summary").classList.add("hidden"); return;
   }
-  [stepClean, stepTime, stepDetails, stepConfirm][st.step](p);
+  if (staffPreview) p.append(el("p", {class: "note", style: "margin:0 0 14px", text: (GD.store.settings() || {}).bookingOpen === false
+    ? "Preview for the team: clients can't book yet. Anything you book here is real and shows on the calendar, so cancel it from the dashboard afterwards."
+    : "You're signed in as staff. Bookings made here are real and show on the calendar."}));
+  if (st.step === 3 && bundle) st.step = 4;
+  [stepClean, stepTime, stepDetails, stepVideo, stepConfirm][st.step](p);
 }
 render();
 });
