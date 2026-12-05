@@ -119,3 +119,9 @@ footer.site a{color:var(--muted)}
 .slot{border:1px solid var(--line);background:#fff;border-radius:10px;min-height:44px;cursor:pointer;font-weight:500}
 .slot:hover{border-color:var(--brand)}
 .slot[aria-selected=true]{background:var(--brand);border-color:var(--brand);color:#fff}
+
+/* View as (admin) */
+.viewas-bar{position:sticky;top:0;z-index:50;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;background:#2a1f5c;color:#fff;font-size:14px;padding:6px 12px}
+.viewas-bar .btn{background:#fff;color:#2a1f5c;border-color:#fff}
+.gbtn{min-height:44px;display:flex;justify-content:center}
+.gbtn > div{width:100%;display:flex;justify-content:center}

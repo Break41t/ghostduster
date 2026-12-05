@@ -409,7 +409,8 @@ GD.store.messages = () => demoMessages.slice().sort((a, z) => new Date(z.created
 /* Pages call GD.start(render). Demo mode is ready at once; live mode (js/live.js) loads first. */
 GD.ready = Promise.resolve();
 GD.start = function(render){
-  GD.ready.then(render, e => {
+  GD.usesStart = true;
+  GD.ready.then(() => { GD.viewAs.install(); render(); }, e => {
     document.body.prepend(GD.el("div", {class: "note", style: "margin:12px;border-radius:10px"}, "We couldn't connect right now. Please check your internet and ",
       GD.el("button", {class: "linkbtn", type: "button", onclick: () => location.reload(), text: "try again"}), ". (" + (e && e.message || e) + ")"));
   });
@@ -503,6 +504,100 @@ GD.previewBar = function(extra){
       GD.el("button", {class: "linkbtn", type: "button", onclick: () => { GD.store.reset(); location.reload(); }, text: "Reset demo data"})));
   document.body.prepend(bar);
 };
+
+/* ================= Google sign-in button =================
+   o: {role, before(), done()}. Live mode with a Google client id shows Google's own button
+   (the sign-in screen then names ghostduster.com, not the database's address).
+   Otherwise, or if Google's script can't load, it's our button that redirects to Google. */
+GD.googleButton = function(o){
+  o = o || {};
+  const btn = GD.el("button", {class: "btn block", type: "button", onclick: e => {
+    if (o.before) o.before();
+    GD.run(e.currentTarget, () => GD.api.signInGoogle(o.role)).then(r => { if (!(r && r.redirecting) && o.done) o.done(); }, () => {});
+  }}, GD.el("span", {"aria-hidden": "true", style: "font-weight:700;color:#4285f4", text: "G"}), " Continue with Google");
+  const box = GD.el("div", {class: "gbtn"}, btn);
+  if (GD.api.renderGoogle) GD.api.renderGoogle(box, o).catch(e => console.warn("[GhostDuster] Google button fell back:", e && e.message));
+  return box;
+};
+
+/* ================= View as (admins only) =================
+   Lets an admin see the site exactly as a team member, a customer or a visitor sees it.
+   View only: every change is blocked while it's on. Kept per browser tab. */
+GD.viewAs = (function(){
+  const KEY = "gd-view-as";
+  const READ_OK = ["signOut", "videoUrl", "teamList", "renderGoogle", "logViewAs"];
+  let real = null, on = null, installed = false;
+  const read = () => { try { return JSON.parse(sessionStorage.getItem(KEY)); } catch(_){ return null; } };
+  const write = v => { try { v ? sessionStorage.setItem(KEY, JSON.stringify(v)) : sessionStorage.removeItem(KEY); } catch(_){} };
+  const S = () => GD.store;
+  const isAdmin = s => !!(s && s.role === "owner" && s.staffRole === "admin");
+  const pageFor = v => v.kind === "customer" ? "account.html" : v.kind === "visitor" ? "index.html" : "admin.html";
+
+  function install(){
+    if (installed) return; installed = true;
+    const st = S(), base = {};
+    ["session", "customers", "customer", "customerByEmail", "bookings", "bundles", "memberships", "messages", "timeOff", "team"].forEach(k => { if (st[k]) base[k] = st[k].bind(st); });
+    real = () => base.session();
+    st.realSession = real;
+    st.session = () => { const v = active(); return v ? v.session : base.session(); };
+    const jobIds = v => new Set(base.bookings().filter(b => b.cleanerId === v.id).map(b => b.customerId));
+    st.customers = () => { const v = active(); if (!v || v.kind === "manager") return base.customers();
+      if (v.kind === "customer") return base.customers().filter(c => c.id === v.id);
+      if (v.kind === "cleaner"){ const ids = jobIds(v); return base.customers().filter(c => ids.has(c.id)); }
+      return []; };
+    st.customer = id => st.customers().find(c => c.id === id) || null;
+    st.customerByEmail = email => { email = String(email || "").trim().toLowerCase(); return st.customers().find(c => (c.email || "").toLowerCase() === email) || null; };
+    st.bookings = f => { const v = active(); let b = base.bookings(f); if (!v || v.kind === "manager") return b;
+      if (v.kind === "customer") return b.filter(x => x.customerId === v.id);
+      if (v.kind === "cleaner") return b.filter(x => x.cleanerId === v.id);
+      return []; };
+    const mine = k => cid => { const v = active(); if (!v || v.kind === "manager") return base[k](cid); return v.kind === "customer" ? base[k](cid || v.id).filter(x => x.customerId === v.id) : []; };
+    if (base.bundles) st.bundles = mine("bundles");
+    if (base.memberships) st.memberships = mine("memberships");
+    ["messages", "timeOff"].forEach(k => { if (base[k]) st[k] = () => { const v = active(); return !v || v.kind === "manager" ? base[k]() : []; }; });
+    // Block every change while viewing.
+    Object.keys(GD.api).forEach(k => {
+      if (READ_OK.includes(k)) return;
+      const fn = GD.api[k];
+      GD.api[k] = function(){ return active() ? Promise.reject(new Error("View only. Exit “View as” to make changes.")) : fn.apply(this, arguments); };
+    });
+    // "Sign out" while viewing just ends the view; the admin stays signed in.
+    const out = GD.api.signOut; GD.api.signOut = function(){ if (active()){ stop(); return new Promise(() => {}); } write(null); return out.apply(this, arguments); };
+    if (active()) banner();
+  }
+  function active(){
+    if (on !== null) return on || null;
+    const v = read();
+    on = v && isAdmin(real && real()) ? v : false;
+    if (v && !on) write(null);
+    return on || null;
+  }
+  function banner(){
+    const v = active(); if (!v) return;
+    document.body.classList.add("viewing-as");
+    document.body.prepend(GD.el("div", {class: "viewas-bar", role: "status"},
+      GD.el("span", {}, "👀 Viewing as ", GD.el("b", {text: v.label}), " · view only"),
+      GD.el("button", {type: "button", class: "btn small", onclick: stop}, "Exit")));
+  }
+  /* v: {kind: "manager"|"cleaner"|"customer"|"visitor", id, label, email, userId} */
+  function start(v){
+    if (!isAdmin(real && real())) return Promise.reject(new Error("Only an admin can do that."));
+    const t = Object.assign({}, v);
+    t.session = t.kind === "visitor" ? null
+      : t.kind === "customer" ? {role: "customer", email: t.email || "", userId: t.userId || null, customerId: t.id, name: t.label}
+      : {role: t.kind === "cleaner" ? "cleaner" : "owner", staffRole: t.kind, email: t.email || "", userId: t.id};
+    t.from = location.pathname.split("/").pop() + location.hash;
+    return Promise.resolve(GD.api.logViewAs ? GD.api.logViewAs(t.kind, t.id || null, t.label).catch(() => {}) : null).then(() => {
+      write(t); on = null; location.href = pageFor(t);
+    });
+  }
+  function stop(){ const v = read(); write(null); on = null; location.href = (v && v.from) || "admin.html"; }
+  // Pages without accounts (the home page) still show the banner so there's always a way out.
+  if (typeof document !== "undefined") document.addEventListener("DOMContentLoaded", () => {
+    if (!GD.usesStart && !installed && read()){ const v = read(); on = v; banner(); }
+  });
+  return {install, start, stop, active: () => active(), isAdmin: () => isAdmin(real ? real() : GD.store.session())};
+})();
 
 /* Tests can load this file in Node with a fake window. */
 if (typeof module !== "undefined") module.exports = GD;

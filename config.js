@@ -21,7 +21,10 @@ window.GD_CONFIG = {
   backend: {
     mode: "live",
     url: "https://ztgejevrubcsfzpmsbva.supabase.co",
-    key: "sb_publishable_5Zw21zxv_irVzHv7GEtoSA_ICltJwik"
+    key: "sb_publishable_5Zw21zxv_irVzHv7GEtoSA_ICltJwik",
+    /* Google OAuth client id (public). When set, sign-in uses Google's own button, so Google's
+       screen names ghostduster.com instead of the database address. Leave "" to use the redirect. */
+    googleClientId: ""
   },
 
   /* ---------- Base prices (approved Dec 2026) ---------- */
