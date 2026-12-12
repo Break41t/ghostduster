@@ -4,12 +4,15 @@
 //   POST /functions/v1/mail/send     Jen (or her manager) replies from the dashboard (staff sign-in required)
 // Deploy with "Verify JWT" OFF: this code checks every caller itself.
 // Secrets (Edge Functions > Secrets): RESEND_API_KEY, RESEND_WEBHOOK_SECRET.
-// Optional: MAIL_FROM (default "Ghost Duster <hello@ghostduster.com>"), SITE_URL (default https://ghostduster.com).
+// Optional: MAIL_FROM (default "Ghost Duster <hello@ghostduster.com>"), SITE_URL (default https://ghostduster.com),
+//   MAIL_DOMAIN (default ghostduster.com). The Resend account is shared with other apps and its webhooks
+//   are account-wide, so inbound only handles mail addressed to MAIL_DOMAIN.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const FROM = Deno.env.get("MAIL_FROM") || "Ghost Duster <hello@ghostduster.com>";
 const FROM_ADDR = (FROM.match(/<([^>]+)>/)?.[1] || FROM).toLowerCase();
 const SITE = Deno.env.get("SITE_URL") || "https://ghostduster.com";
+const MAIL_DOMAIN = (Deno.env.get("MAIL_DOMAIN") || "ghostduster.com").toLowerCase();
 const RESEND = "https://api.resend.com";
 const ALLOWED_ORIGINS = [SITE, "https://www.ghostduster.com", "http://localhost:8000"];
 
@@ -37,6 +40,9 @@ const EMAIL_RE = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/\r/g, "").trim().slice(0, max);
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
+const bareAddr = (a: unknown) => (String(a ?? "").match(/<([^>]+)>/)?.[1] || String(a ?? "")).trim().toLowerCase();
+const toList = (v: unknown): string[] => (Array.isArray(v) ? v : v ? [v] : []).map(bareAddr);
+const forUs = (addrs: string[]) => addrs.some(a => a.endsWith("@" + MAIL_DOMAIN));
 
 async function resend(path: string, init: RequestInit = {}) {
   const key = Deno.env.get("RESEND_API_KEY");
@@ -99,10 +105,15 @@ async function inbound(req: Request) {
   const id = String(ev.data?.email_id || "");
   if (!id) return json(req, { error: "no email id" }, 400);
 
+  // Skip mail for other apps on the shared Resend account (e.g. Nooga Music) before touching it.
+  const evRcpts = [...toList(ev.data?.to), ...toList(ev.data?.cc)];
+  if (evRcpts.length && !forUs(evRcpts)) return json(req, { ignored: "other domain" });
+
   const { data: seen } = await admin.from("messages").select("id").eq("resend_id", id).maybeSingle();
   if (seen) return json(req, { ok: true, duplicate: true });
 
   const m = await resend(`/emails/receiving/${encodeURIComponent(id)}`);
+  if (!evRcpts.length && !forUs([...toList(m.to), ...toList(m.cc)])) return json(req, { ignored: "other domain" });
   const fromHeader = String(m.headers?.from || m.from || "");
   const fromAddr = (fromHeader.match(/<([^>]+)>/)?.[1] || m.from || "").trim().toLowerCase();
   const fromName = clean(fromHeader.replace(/<[^>]*>/, "").replace(/"/g, ""), 200);
