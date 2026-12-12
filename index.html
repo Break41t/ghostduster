@@ -535,7 +535,7 @@ async function sendContact(o){
   if (B.mode !== "live") return GD.api.sendContact(o);
   let r;
   try {
-    r = await fetch(B.url.replace(/\/$/, "") + "/functions/v1/mail/contact", {method: "POST",
+    r = await fetch(B.url.replace(/\/$/, "") + "/functions/v1/ghostduster-mail/contact", {method: "POST",
       headers: {"Content-Type": "application/json", apikey: B.key}, body: JSON.stringify(o)});
   } catch(_){ throw new Error("We couldn't reach the server. Check your internet and try again."); }
   const out = await r.json().catch(() => ({}));

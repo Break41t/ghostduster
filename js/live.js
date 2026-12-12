@@ -166,7 +166,7 @@ async function mailFn(route, body, signedIn){
     if (!session) throw new Error("not signed in");
     headers.Authorization = "Bearer " + session.access_token;
   }
-  const r = await fetch(B.url.replace(/\/$/, "") + "/functions/v1/mail/" + route, {method: "POST", headers, body: JSON.stringify(body)});
+  const r = await fetch(B.url.replace(/\/$/, "") + "/functions/v1/ghostduster-mail/" + route, {method: "POST", headers, body: JSON.stringify(body)});
   const out = await r.json().catch(() => ({}));
   if (!r.ok){ const e = new Error(out.error || ("mail " + r.status)); e.friendly = !!out.error && r.status < 500; throw e; }
   return out;

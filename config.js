@@ -8,7 +8,7 @@ window.GD_CONFIG = {
 
   /* ---------- Where data lives ----------
      mode "demo": pretend data saved only in this browser (no sign-up needed).
-     mode "live": real accounts and bookings in Ghost Duster's own Supabase project (schema "ghostduster").
+     mode "live": real accounts and bookings in the shared Vibe Velo Supabase project (schema "ghostduster", own RLS).
      The publishable key is meant to be public. Never put a secret key here. */
   /* ---------- Public site ----------
      public: true hides sample photos/reviews and placeholders on the home page.
@@ -20,8 +20,8 @@ window.GD_CONFIG = {
 
   backend: {
     mode: "live",
-    url: "https://ztgejevrubcsfzpmsbva.supabase.co",
-    key: "sb_publishable_5Zw21zxv_irVzHv7GEtoSA_ICltJwik",
+    url: "https://pvtwnxpazcbdsbwutdzz.supabase.co",
+    key: "sb_publishable_AgEYZNMPyg29q1bV0sUERA_7k-3zgUp",
     /* Google OAuth client id (public). When set, sign-in uses Google's own button, so Google's
        screen names ghostduster.com instead of the database address. Leave "" to use the redirect. */
     googleClientId: "1080149380841-ogo2pati169d610f3jp2faa5ehl9f5hv.apps.googleusercontent.com"

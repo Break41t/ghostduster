@@ -517,7 +517,15 @@ GD.googleButton = function(o){
   }}, GD.el("span", {"aria-hidden": "true", style: "font-weight:700;color:#4285f4", text: "G"}), " Continue with Google");
   const box = GD.el("div", {class: "gbtn"}, btn);
   if (GD.api.renderGoogle) GD.api.renderGoogle(box, o).catch(e => console.warn("[GhostDuster] Google button fell back:", e && e.message));
-  return box;
+  return GD.el("div", {class: "gsignin"}, GD.vvBadge(), box);
+};
+
+/* "A Vibe Velo App" label for sign-in screens. Ghost Duster's accounts live on Vibe Velo,
+   so Google's screen and sign-in emails say "Vibe Velo Apps". This tells people that's expected. */
+GD.vvBadge = function(){
+  return GD.el("div", {class: "vv-badge", role: "note"},
+    GD.el("span", {class: "vv-pill", text: "A Vibe Velo App"}),
+    GD.el("span", {class: "fine", text: "Google and sign-in emails will say Vibe Velo Apps. That's us."}));
 };
 
 /* ================= View as (admins only) =================

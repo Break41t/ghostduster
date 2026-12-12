@@ -125,5 +125,8 @@ footer.site a{color:var(--muted)}
 .viewas-bar .btn{background:#fff;color:#2a1f5c;border-color:#fff}
 .gbtn{min-height:44px;display:flex;justify-content:center}
 .gbtn > div{width:100%;display:flex;justify-content:center}
+.vv-badge{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;margin:0 0 14px}
+.vv-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:var(--brand-soft);color:var(--brand-dark);border:1px solid #d9cffb;font-weight:700;font-size:13px;letter-spacing:.02em}
+.vv-pill::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--brand)}
 /* Google's sign-in script injects "p a {color:#fff}"; keep our links readable. */
 body p a:not(.btn){color:var(--brand)}
