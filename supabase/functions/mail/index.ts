@@ -7,11 +7,14 @@
 // Secrets are shared by every function in the project, so Ghost Duster's own ones start with GD_:
 //   GD_RESEND_WEBHOOK_SECRET (required). GD_RESEND_API_KEY (optional; falls back to the project's RESEND_API_KEY).
 //   Optional: GD_MAIL_FROM (default "Ghost Duster <hello@ghostduster.com>"), GD_SITE_URL (default https://ghostduster.com).
+// The Resend account is shared with other apps (Nooga Music), and Resend webhooks are account-wide,
+// so inbound only handles mail addressed to GD_DOMAIN (default ghostduster.com).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const FROM = Deno.env.get("GD_MAIL_FROM") || "Ghost Duster <hello@ghostduster.com>";
 const FROM_ADDR = (FROM.match(/<([^>]+)>/)?.[1] || FROM).toLowerCase();
 const SITE = Deno.env.get("GD_SITE_URL") || "https://ghostduster.com";
+const GD_DOMAIN = (Deno.env.get("GD_DOMAIN") || "ghostduster.com").toLowerCase();
 const RESEND = "https://api.resend.com";
 const ALLOWED_ORIGINS = [SITE, "https://www.ghostduster.com", "http://localhost:8000"];
 
@@ -39,6 +42,9 @@ const EMAIL_RE = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/\r/g, "").trim().slice(0, max);
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
+const bareAddr = (a: unknown) => (String(a ?? "").match(/<([^>]+)>/)?.[1] || String(a ?? "")).trim().toLowerCase();
+const toList = (v: unknown): string[] => (Array.isArray(v) ? v : v ? [v] : []).map(bareAddr);
+const forUs = (addrs: string[]) => addrs.some(a => a.endsWith("@" + GD_DOMAIN));
 
 async function resend(path: string, init: RequestInit = {}) {
   const key = Deno.env.get("GD_RESEND_API_KEY") || Deno.env.get("RESEND_API_KEY");
@@ -101,10 +107,15 @@ async function inbound(req: Request) {
   const id = String(ev.data?.email_id || "");
   if (!id) return json(req, { error: "no email id" }, 400);
 
+  // Skip mail for other apps on the shared Resend account before touching it.
+  const evRcpts = [...toList(ev.data?.to), ...toList(ev.data?.cc)];
+  if (evRcpts.length && !forUs(evRcpts)) return json(req, { ignored: "other domain" });
+
   const { data: seen } = await admin.from("messages").select("id").eq("resend_id", id).maybeSingle();
   if (seen) return json(req, { ok: true, duplicate: true });
 
   const m = await resend(`/emails/receiving/${encodeURIComponent(id)}`);
+  if (!evRcpts.length && !forUs([...toList(m.to), ...toList(m.cc)])) return json(req, { ignored: "other domain" });
   const fromHeader = String(m.headers?.from || m.from || "");
   const fromAddr = (fromHeader.match(/<([^>]+)>/)?.[1] || m.from || "").trim().toLowerCase();
   const fromName = clean(fromHeader.replace(/<[^>]*>/, "").replace(/"/g, ""), 200);
