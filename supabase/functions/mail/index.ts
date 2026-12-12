@@ -1,18 +1,20 @@
 // Ghost Duster mail: one Supabase Edge Function with three routes.
-//   POST /functions/v1/mail/inbound  Resend "email.received" webhook (signature checked)
-//   POST /functions/v1/mail/contact  the site's "Send us a message" form (public, rate limited)
-//   POST /functions/v1/mail/send     Jen (or her manager) replies from the dashboard (staff sign-in required)
+// Deployed as "ghostduster-mail" in the shared Vibe Velo project (folder name stays "mail").
+//   POST /functions/v1/ghostduster-mail/inbound  Resend "email.received" webhook (signature checked)
+//   POST /functions/v1/ghostduster-mail/contact  the site's "Send us a message" form (public, rate limited)
+//   POST /functions/v1/ghostduster-mail/send     Jen (or her manager) replies from the dashboard (staff sign-in required)
 // Deploy with "Verify JWT" OFF: this code checks every caller itself.
-// Secrets (Edge Functions > Secrets): RESEND_API_KEY, RESEND_WEBHOOK_SECRET.
-// Optional: MAIL_FROM (default "Ghost Duster <hello@ghostduster.com>"), SITE_URL (default https://ghostduster.com),
-//   MAIL_DOMAIN (default ghostduster.com). The Resend account is shared with other apps and its webhooks
-//   are account-wide, so inbound only handles mail addressed to MAIL_DOMAIN.
+// Secrets are shared by every function in the project, so Ghost Duster's own ones start with GD_:
+//   GD_RESEND_WEBHOOK_SECRET (required). GD_RESEND_API_KEY (optional; falls back to the project's RESEND_API_KEY).
+//   Optional: GD_MAIL_FROM (default "Ghost Duster <hello@ghostduster.com>"), GD_SITE_URL (default https://ghostduster.com).
+// The Resend account is shared with other apps (Nooga Music), and Resend webhooks are account-wide,
+// so inbound only handles mail addressed to GD_DOMAIN (default ghostduster.com).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const FROM = Deno.env.get("MAIL_FROM") || "Ghost Duster <hello@ghostduster.com>";
+const FROM = Deno.env.get("GD_MAIL_FROM") || "Ghost Duster <hello@ghostduster.com>";
 const FROM_ADDR = (FROM.match(/<([^>]+)>/)?.[1] || FROM).toLowerCase();
-const SITE = Deno.env.get("SITE_URL") || "https://ghostduster.com";
-const MAIL_DOMAIN = (Deno.env.get("MAIL_DOMAIN") || "ghostduster.com").toLowerCase();
+const SITE = Deno.env.get("GD_SITE_URL") || "https://ghostduster.com";
+const GD_DOMAIN = (Deno.env.get("GD_DOMAIN") || "ghostduster.com").toLowerCase();
 const RESEND = "https://api.resend.com";
 const ALLOWED_ORIGINS = [SITE, "https://www.ghostduster.com", "http://localhost:8000"];
 
@@ -42,11 +44,11 @@ const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
 const bareAddr = (a: unknown) => (String(a ?? "").match(/<([^>]+)>/)?.[1] || String(a ?? "")).trim().toLowerCase();
 const toList = (v: unknown): string[] => (Array.isArray(v) ? v : v ? [v] : []).map(bareAddr);
-const forUs = (addrs: string[]) => addrs.some(a => a.endsWith("@" + MAIL_DOMAIN));
+const forUs = (addrs: string[]) => addrs.some(a => a.endsWith("@" + GD_DOMAIN));
 
 async function resend(path: string, init: RequestInit = {}) {
-  const key = Deno.env.get("RESEND_API_KEY");
-  if (!key) throw new Error("RESEND_API_KEY is not set");
+  const key = Deno.env.get("GD_RESEND_API_KEY") || Deno.env.get("RESEND_API_KEY");
+  if (!key) throw new Error("GD_RESEND_API_KEY / RESEND_API_KEY is not set");
   const r = await fetch(RESEND + path, { ...init, headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(init.headers || {}) } });
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`Resend ${path} ${r.status}: ${JSON.stringify(body).slice(0, 300)}`);
@@ -86,7 +88,7 @@ function timingSafeEqual(a: string, b: string) {
   let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0;
 }
 async function verifySvix(req: Request, raw: string): Promise<boolean> {
-  const secret = Deno.env.get("RESEND_WEBHOOK_SECRET") || "";
+  const secret = Deno.env.get("GD_RESEND_WEBHOOK_SECRET") || "";
   const id = req.headers.get("svix-id"), ts = req.headers.get("svix-timestamp"), sigs = req.headers.get("svix-signature");
   if (!secret || !id || !ts || !sigs) return false;
   if (Math.abs(Date.now() / 1000 - Number(ts)) > 300) return false; // replay window: 5 minutes
@@ -105,7 +107,7 @@ async function inbound(req: Request) {
   const id = String(ev.data?.email_id || "");
   if (!id) return json(req, { error: "no email id" }, 400);
 
-  // Skip mail for other apps on the shared Resend account (e.g. Nooga Music) before touching it.
+  // Skip mail for other apps on the shared Resend account before touching it.
   const evRcpts = [...toList(ev.data?.to), ...toList(ev.data?.cc)];
   if (evRcpts.length && !forUs(evRcpts)) return json(req, { ignored: "other domain" });
 
